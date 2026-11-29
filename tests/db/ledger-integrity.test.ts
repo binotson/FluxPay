@@ -25,6 +25,9 @@ async function createUser(): Promise<string> {
 }
 
 async function createSystemAccount(code: string, type: string, allowNegative = false) {
+  // Core system accounts are seeded by migration 0003; reuse them.
+  const existing = await pg.query<{ id: string }>(`SELECT id FROM ledger_accounts WHERE code = $1`, [code]);
+  if (existing.rows[0]) return existing.rows[0].id;
   const res = await pg.query<{ id: string }>(
     `INSERT INTO ledger_accounts (code, name, type, is_system, allow_negative)
      VALUES ($1, $1, $2, true, $3) RETURNING id`,

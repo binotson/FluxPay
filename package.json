@@ -18,7 +18,8 @@
     "db:studio": "drizzle-kit studio",
     "test:emulator": "firebase emulators:exec --only auth --project demo-fluxpay \"vitest run tests/emulator\"",
     "emulators": "firebase emulators:start --only auth --project demo-fluxpay",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "ledger:verify": "tsx --conditions=react-server scripts/verify-ledger.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
@@ -53,6 +54,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "17.12.0-beta.19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "firebase-tools": "^15.37.0",
@@ -68,7 +70,9 @@
     "esbuild@0.28.2": true,
     "@firebase/util": false,
     "protobufjs": false,
-    "re2": false
+    "re2": false,
+    "@embedded-postgres/windows-x64": true,
+    "@embedded-postgres/linux-x64": true
   },
   "engines": {
     "node": ">=22.12"

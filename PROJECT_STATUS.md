@@ -4,10 +4,10 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 4: Marketplace catalogue. Code complete.**
-- The catalogue read API and the admin catalogue API are tested against real Postgres (PGlite) and verified on localhost.
-- The catalogue is **empty until a supplier is connected**: products come from the VTU supplier sync (Phase 7) and are never invented.
-- The admin endpoints refuse everyone until staff two-factor authentication arrives (Phase 12), because pricing and catalogue changes are sensitive permissions.
+**Phase 5: Wallet and ledger services. Code complete.**
+- The concurrency and balance-invariant tests pass on a **real multi-connection PostgreSQL 17**: embedded locally, no cost.
+- Verified on localhost with real money flows through the services and the `ledger:verify` audit.
+- Nothing is user-facing yet. Funding is wired to Paystack in Phase 6, and holds, settlements and reversals are driven by orders in Phase 8.
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -129,6 +129,54 @@ _Last updated: 2026-11-29_
 - **Migration `0002`:** seeds only FluxPay's 4 service categories.
 - **Docs:** `docs/API.md` (new), `docs/DATABASE_SCHEMA.md`.
 
+### Phase 5
+- **Posting primitive** (`src/server/services/ledger/posting.ts`):
+  - balanced, positive, single-currency checks in code, on top of the database checks;
+  - `inMoneyTransaction` retries on deadlock or serialization failure and maps integrity errors to domain errors.
+- **Wallet operations** (`src/server/services/wallet/wallet-service.ts`):
+  - `creditWalletFromPayment` credits exactly once, and only for SUCCESSFUL payments;
+  - `holdFundsForOrder`, `settleOrder` and `reverseOrderHold` are idempotent;
+  - they lock the order or payment row first, and take the amount and owner from that row;
+  - an order is settled XOR reversed;
+  - frozen wallets can't spend, but still receive money in and refunds;
+  - settlements record the actual supplier cost and flag losses.
+- **Global lock order:** wallet → escrow → system accounts (prevents deadlocks).
+- **Migration 0003:** system chart of accounts (Paystack clearing, purchase escrow, sales revenue, cost of sales). Supplier float accounts are created on first use.
+- **Migration 0004:** per-account `account_seq` and `last_entry_seq`, assigned under the account lock.
+  - **Found by the concurrency tests:** `created_at` (transaction start time) doesn't give the true posting order under concurrency.
+  - The guard now also protects the sequence. Wallet activity is now ordered by `account_seq`.
+- **Ledger verifier** and `npm run ledger:verify`:
+  - read-only, in a repeatable-read snapshot, exits 1 on any issue;
+  - checks balances against entries, the running-balance chain, sequence gaps, per-transaction and global balance, negative balances, escrow against open holds, and settled-and-reversed orders.
+- **`GET /api/v1/wallet`:** the signed-in user's own balance and recent activity.
+- **Test infrastructure:** `embedded-postgres` dev dependency (PostgreSQL 17.12, pinned). `TEST_DATABASE_URL` (a Neon test branch) is used instead when set.
+
+## Tests performed (Phase 5)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | ✅ pass |
+| `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **208 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| Concurrency suite on real PostgreSQL 17 | ✅ 6/6, **5 consecutive runs** |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` | ✅ 26/26 pass |
+| `drizzle-kit check` | ✅ migration history consistent |
+| Localhost | ✅ see below |
+
+The localhost run used the standalone server with a local PostgreSQL 17 and migrations 0000–0004:
+- `/health/ready` was up, and `/api/v1/wallet` returned 401 without a session.
+- Real flows ran through the services:
+  - two users funded ₦5,000 and ₦2,000;
+  - ₦1,500 was held and settled, and ₦1,000 was held and reversed;
+  - a ₦3,000 purchase against ₦2,000 was refused with `INSUFFICIENT_FUNDS`.
+- The resulting balances, ₦3,500 and ₦2,000, were correct, and `ledger:verify` returned `ok: true` (6 transactions).
+- **Tampering:**
+  - A direct balance edit was blocked by the database.
+  - After bypassing the guard as a superuser, `ledger:verify` reported `BALANCE_CACHE_MISMATCH` and exited 1.
+
+The new tests are listed in `docs/TESTING.md`.
+
 ## Tests performed (Phase 4)
 
 | Check | Result |
@@ -238,7 +286,7 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 | Blocker | Needed for |
 |---|---|
 | Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
-| Neon **test** branch URL (`TEST_DATABASE_URL`) | Concurrency tests (PGlite is single-connection) |
+| Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
 | VTUAgent API documentation and sandbox credentials | Real catalogue data (Phase 7). Until then the public catalogue is empty |
 | Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
@@ -254,11 +302,14 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-5 Wallet & ledger services · 6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 5: Wallet and ledger services.**
-- Posting service on top of the Phase 1 database rules: funding credits, purchase hold, settle and reverse.
-- Balance invariants and reconciliation of balance cache against entries.
-- Concurrency tests. Real concurrency needs a Neon test branch (`TEST_DATABASE_URL`); PGlite is single-connection.
+**Phase 6: Paystack.**
+- Initialize a funding payment and redirect the customer to Paystack.
+- Verify the payment with the Paystack API.
+- Webhook with HMAC-SHA512 signature check and dedupe.
+- Credit the wallet exactly once via `creditWalletFromPayment`, and record the gateway fee.
+
+This needs **Paystack test keys** (`sk_test_…`, `pk_test_…`).

@@ -422,3 +422,26 @@ describe("account deletion requests", () => {
     expect(cancel.json.data!.status).toBe("ACTIVE");
   });
 });
+
+describe("GET /api/v1/wallet", () => {
+  it("returns only the signed-in user's wallet", async () => {
+    const { GET: getWallet } = await import("@/app/api/v1/wallet/route");
+    const alice = newFirebaseUser();
+    const bob = newFirebaseUser();
+    const a = await signIn(alice.uid);
+    await signIn(bob.uid);
+
+    expect((await call(getWallet, "GET", "/api/v1/wallet")).status).toBe(401);
+
+    const res = await call(getWallet, "GET", "/api/v1/wallet", { cookie: a.cookie });
+    expect(res.status).toBe(200);
+    expect(res.json.data).toMatchObject({ wallet: { currency: "NGN", status: "ACTIVE", balanceKobo: "0" }, activity: [] });
+
+    const [aliceWallet] = await db
+      .select({ id: wallets.id })
+      .from(wallets)
+      .innerJoin(users, eq(users.id, wallets.userId))
+      .where(eq(users.firebaseUid, alice.uid));
+    expect(res.json.data.wallet.id).toBe(aliceWallet!.id);
+  });
+});

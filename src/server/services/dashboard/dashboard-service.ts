@@ -127,7 +127,8 @@ export async function getWalletOverview(db: DbExecutor, userId: string, limit = 
     .from(ledgerEntries)
     .innerJoin(ledgerTransactions, eq(ledgerTransactions.id, ledgerEntries.transactionId))
     .where(eq(ledgerEntries.accountId, walletRow.ledgerAccountId))
-    .orderBy(desc(ledgerEntries.createdAt), desc(ledgerEntries.id))
+    // account_seq is the true posting order (created_at is the transaction start time).
+    .orderBy(desc(ledgerEntries.accountSeq))
     .limit(limit);
 
   const activity: WalletActivity[] = rows.map((r) => ({

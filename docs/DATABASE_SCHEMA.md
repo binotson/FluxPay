@@ -54,7 +54,9 @@ Chart of accounts:
 | `system:sales_revenue` | REVENUE | |
 | `system:cost_of_sales` | EXPENSE | |
 
-- `ledger_accounts.balance_kobo` is a **cache**. Only the `ledger_entries_apply` trigger changes it, and that trigger also stamps `ledger_entries.balance_after_kobo`.
+- `ledger_accounts.balance_kobo` is a **cache**. Only the `ledger_entries_apply` trigger changes it. That trigger also stamps `ledger_entries.balance_after_kobo` and `ledger_entries.account_seq`.
+- **Posting order is `account_seq`, not `created_at`.** `account_seq` is 1, 2, 3, … per account, assigned while the account row is locked (migration 0004). `created_at` is the transaction *start* time, so under concurrency it can disagree with the real order in which entries were applied.
+- System accounts are seeded by migration 0003. `system:provider_float:<code>` is created on first use and **may go negative**, because our record of a supplier's prepaid balance can lag behind top-ups. Reconciliation compares it with the supplier's own figure.
 - **Wallets hold no balance column.** A wallet's balance is its linked ledger account's balance.
 - Typical postings:
   - Funding: Dr `paystack_clearing` / Cr `customer_wallet`.
@@ -83,6 +85,7 @@ An order row covers the whole lifecycle, starting from the quote (`QUOTED`, `AWA
 | Account balance changes only via entries; account identity is immutable; accounts start at 0 and cannot be deleted | `ledger_accounts_guard` trigger | `FXP03` |
 | Entry currency = account currency | `ledger_entries_apply` | `FXP04` |
 | Wallet → owner's own non-negative LIABILITY account, immutable link | `wallets_account_guard` | `FXP05` |
+| Balance and `last_entry_seq` change only via entries (0004) | `ledger_accounts_guard` | `FXP03` |
 | Customer wallets never go negative | `CHECK (allow_negative OR balance_kobo >= 0)` | `23514` → `INSUFFICIENT_FUNDS` |
 | A payment funds a wallet at most once | Partial unique index on `(payment_transaction_id) WHERE type='WALLET_FUNDING'` | `23505` |
 | An order is held, settled and reversed at most once each | Partial unique `(order_id, type)` | `23505` |
@@ -110,3 +113,28 @@ Networks, billers and products are **not** seeded. They come from the supplier c
 - Prices are computed when the catalogue is read, against the best available supplier offer (`provider_products`). The best offer comes from an active supplier in the deployment's environment, preferred supplier first, then the cheapest.
 - A product whose fixed price falls below the current cost is automatically hidden.
 - See `src/server/services/catalogue/pricing.ts` and docs/API.md.
+
+## Ledger services (Phase 5)
+
+- **One posting primitive.** `postLedgerTransaction` checks balance in code; the database checks it again at COMMIT.
+- **Wallet operations** in `src/server/services/wallet/wallet-service.ts`:
+  - `creditWalletFromPayment`
+  - `holdFundsForOrder`
+  - `settleOrder`
+  - `reverseOrderHold`
+
+  Each one:
+  - is **idempotent**: a repeat returns the original posting with `alreadyPosted: true`;
+  - locks the order or payment row first, so races resolve to exactly one posting;
+  - takes the amount and owner from the order or payment row, never from the caller.
+- **Lock order.** Every posting locks the customer wallet first, then escrow, then other system accounts. This prevents deadlocks. `inMoneyTransaction` also retries a whole transaction on deadlock or serialization failure.
+- **Funding a frozen wallet.** Money received for a frozen wallet is still credited, and held money is still returned to it. Freezing only blocks spending.
+- **Settle or reverse, never both.** A settlement records the supplier's actual cost, and flags `loss` if the cost exceeds the price.
+- **`npm run ledger:verify`.** It runs a read-only audit in a repeatable-read snapshot and exits 1 on any issue. It recomputes and checks:
+  - every balance from entries;
+  - the latest running balance;
+  - sequence continuity and the running-balance chain;
+  - per-transaction and whole-ledger balance;
+  - negative balances;
+  - escrow against open holds;
+  - no order both settled and reversed.

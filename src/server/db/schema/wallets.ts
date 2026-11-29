@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, kobo, ledgerAccountType, timestamps, walletStatus } from "./_shared";
 import { users } from "./identity";
 
@@ -24,6 +24,8 @@ export const ledgerAccounts = pgTable(
     isSystem: boolean("is_system").notNull().default(false),
     allowNegative: boolean("allow_negative").notNull().default(false),
     balanceKobo: kobo("balance_kobo").notNull().default(sql`0`),
+    /** Sequence number of the latest entry, maintained by the same trigger as the balance. */
+    lastEntrySeq: bigint("last_entry_seq", { mode: "bigint" }).notNull().default(sql`0`),
     ...timestamps(),
   },
   (t) => [

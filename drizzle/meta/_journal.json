@@ -22,6 +22,20 @@
       "when": 1795964957521,
       "tag": "0002_seed_service_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795966150252,
+      "tag": "0003_system_ledger_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795966550762,
+      "tag": "0004_ledger_entry_sequence",
+      "breakpoints": true
     }
   ]
 }

@@ -43,13 +43,14 @@ docs/                     documentation
 1. **Route handlers stay thin.** All rules live in services, which the REST API and AI tools share. The AI never gets a privileged path.
 2. **Identity comes from the verified token only.** User ids are never read from request bodies.
 3. **Financial invariants are enforced twice:** in service code (clear errors) and in the database (no bypass).
-4. **No external calls inside DB transactions.** The purchase flow is:
+4. **Money moves only through ledger postings**, in a fixed lock order: customer wallet → escrow → system accounts. Operations are idempotent and lock the order or payment row first (see DATABASE_SCHEMA.md, Ledger services).
+5. **No external calls inside DB transactions.** The purchase flow is:
    1. Short transaction: hold the funds and create the order.
    2. Call the provider.
    3. Short transaction: settle or reverse.
    Uncertain outcomes go to `PENDING` / `RECONCILIATION_REQUIRED` and are never auto-retried or auto-refunded.
-5. **Transactional outbox.** Side effects (notifications, provider submissions, reconciliation) are queued in the same transaction as the state change.
-6. **Vendor-neutral deployment.** A standalone Node server (`output: "standalone"`), with configuration only via environment variables.
+6. **Transactional outbox.** Side effects (notifications, provider submissions, reconciliation) are queued in the same transaction as the state change.
+7. **Vendor-neutral deployment.** A standalone Node server (`output: "standalone"`), with configuration only via environment variables.
 
 ## Runtime notes
 

@@ -87,11 +87,19 @@ export const ledgerEntries = pgTable(
     currency: text("currency").notNull(),
     /** Account balance after this entry — set by trigger, not by the app. */
     balanceAfterKobo: kobo("balance_after_kobo").notNull().default(sql`0`),
+    /**
+     * Position of this entry in its account's history (1, 2, 3, …), assigned
+     * by trigger while the account row is locked. This, not created_at, is the
+     * true posting order: under concurrency a transaction can start first but
+     * post last.
+     */
+    accountSeq: kobo("account_seq").notNull().default(sql`0`),
     createdAt: createdAt(),
   },
   (t) => [
     index("ledger_entries_transaction_idx").on(t.transactionId),
     index("ledger_entries_account_idx").on(t.accountId, t.createdAt),
+    uniqueIndex("ledger_entries_account_seq_uq").on(t.accountId, t.accountSeq),
     check("ledger_entries_amount_ck", sql`${t.amountKobo} > 0`),
   ],
 );

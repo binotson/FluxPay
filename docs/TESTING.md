@@ -21,11 +21,13 @@ First-time Playwright setup: `npx playwright install chromium`.
 | End-to-end | Playwright (desktop + mobile Chromium) | `tests/e2e/` | no for public pages; Firebase emulator for signed-in flows |
 | Integration sandbox | Paystack test mode, VTU sandbox | Phases 6–7 | sandbox keys |
 
-## Why PGlite and a Neon test branch
+## Why PGlite, embedded PostgreSQL and a Neon test branch
 
 PGlite runs the exact production migrations, including the triggers, constraints and deferred checks. It needs no network and costs nothing.
 
-It is a **single connection**, though, so it can't prove behaviour under concurrency. Tests for concurrent wallet purchases and double-spend races run against a dedicated Neon test branch that is reset between runs. Never point these tests at production.
+It is a **single connection**, though, so it can't prove behaviour under concurrency. The concurrency tests (`tests/concurrency/`) need a real multi-connection PostgreSQL:
+- **By default:** a local PostgreSQL 17 started by the `embedded-postgres` dev dependency. It is free and needs no service or network. It uses a temporary directory and UTF-8 encoding to match Neon.
+- **With `TEST_DATABASE_URL` set (a Neon test branch):** a fresh, uniquely named database is created on that server for each run, then dropped. Never point this at production.
 
 ## Fixtures policy
 
@@ -67,3 +69,25 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
   - a forged cookie never shows account data;
   - auth form labels and links.
 - **Not yet automated:** signed-in E2E (register → dashboard). It needs the Firebase Auth emulator, which needs Java, or a Firebase test project.
+
+## Phase 5 coverage
+
+- **Wallet and ledger on PGlite:**
+  - posting rules;
+  - seeded chart of accounts;
+  - exactly-once funding, and only for verified payments;
+  - frozen-wallet rules;
+  - hold, settle and reverse, with balances, idempotency and mutual exclusion;
+  - insufficient funds posts nothing;
+  - zero-cost and loss settlements;
+  - amount and owner taken from the order;
+  - the verifier passes on a clean ledger and detects tampering.
+- **Migration 0004 upgrade:** applied to a database with existing history. It backfills the sequence, re-enables the guards and continues the sequence.
+- **Concurrency (real PostgreSQL 17, 20-connection pool):**
+  - 20 simultaneous ₦1,000 purchases against ₦7,500 → exactly 7 succeed;
+  - the same order held 10× → charged once;
+  - one payment credited 10× → credited once;
+  - settle and reverse races on 12 orders → each settled XOR reversed;
+  - 200 mixed operations across 6 users → balances match expectations, never negative, verifier clean.
+
+  The suite passed 5 consecutive runs.

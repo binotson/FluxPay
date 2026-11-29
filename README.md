@@ -37,6 +37,7 @@ Health checks:
 | `npm run db:generate` | Generate a migration from schema changes |
 | `npm run db:migrate` | Apply migrations (production needs `-- --confirm-production`) |
 | `npm run db:check` | Validate migration history consistency |
+| `npm run ledger:verify` | Read-only ledger audit (exits 1 on any discrepancy) |
 | `npm run test:e2e` | Playwright end-to-end tests (run `npm run build` first) |
 
 ## Documentation
