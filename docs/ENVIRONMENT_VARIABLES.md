@@ -19,6 +19,9 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `FIREBASE_PROJECT_ID` | prod | 2 | Admin SDK |
 | `FIREBASE_CLIENT_EMAIL` | prod | 2 | Admin SDK |
 | `FIREBASE_PRIVATE_KEY` | prod | 2 | Keep `\n` escapes; **secret** |
+| `SESSION_MAX_AGE_DAYS` | no | 2 | Session cookie lifetime, 1–14 days. Default 5 |
+| `FIREBASE_AUTH_EMULATOR_HOST` | dev/test only | 2 | e.g. `127.0.0.1:9099`. The server uses the local Auth emulator. **Rejected in production** |
+| `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` | dev only | 2 | The browser client connects to the Auth emulator. Never set it in production builds |
 | `PAYSTACK_SECRET_KEY` | prod | 6 | `sk_test_` outside production, `sk_live_` in production (enforced). Also verifies webhook signatures. **Secret** |
 | `PAYSTACK_PUBLIC_KEY` | prod | 6 | |
 | `VTU_PROVIDER_API_KEY` | prod | 7 | **Secret** |

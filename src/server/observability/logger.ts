@@ -34,11 +34,21 @@ function threshold(): number {
   return LEVELS[lvl] ?? LEVELS.info;
 }
 
+/**
+ * Wall-clock timestamp derived from the performance clock. Next.js (Cache
+ * Components) treats `new Date()` during prerendering as an unstable value,
+ * but `performance.now()` is the sanctioned telemetry clock, so logging from
+ * inside a Server Component never triggers a prerender error.
+ */
+function timestamp(): string {
+  return new Date(performance.timeOrigin + performance.now()).toISOString();
+}
+
 function write(level: Level, msg: string, context: Record<string, unknown>) {
   if (LEVELS[level] < threshold()) return;
   const line = JSON.stringify({
     level,
-    time: new Date().toISOString(),
+    time: timestamp(),
     msg,
     ...(redact(context) as Record<string, unknown>),
   });

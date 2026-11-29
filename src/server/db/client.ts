@@ -1,9 +1,10 @@
 import "server-only";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { getEnv } from "@/server/config/env";
 import { logger } from "@/server/observability/logger";
 import * as schema from "./schema";
+import type { Database } from "./types";
 
 /**
  * node-postgres Pool → Neon (pooled endpoint).
@@ -13,7 +14,7 @@ import * as schema from "./schema";
  * One pool per process; reused across hot reloads in development.
  */
 
-export type Database = NodePgDatabase<typeof schema>;
+export type { Database } from "./types";
 
 type GlobalWithDb = typeof globalThis & { __fluxpayPool?: Pool; __fluxpayDb?: Database };
 const g = globalThis as GlobalWithDb;

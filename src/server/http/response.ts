@@ -14,6 +14,12 @@ export type ApiErrorCode =
   | "BAD_REQUEST"
   | "VALIDATION_FAILED"
   | "UNAUTHENTICATED"
+  | "REAUTH_REQUIRED"
+  | "ACCOUNT_SUSPENDED"
+  | "ACCOUNT_CONFLICT"
+  | "EMAIL_NOT_VERIFIED"
+  | "PAYLOAD_TOO_LARGE"
+  | "UNSUPPORTED_MEDIA_TYPE"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
@@ -50,16 +56,25 @@ export function ok<T>(data: T, init: { status?: number; headers?: Record<string,
   });
 }
 
-export function fail(status: number, code: ApiErrorCode, message: string, details?: unknown): Response {
+export function fail(
+  status: number,
+  code: ApiErrorCode,
+  message: string,
+  details?: unknown,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(
     serialise({ ok: false, error: { code, message, ...(details !== undefined ? { details } : {}) } }),
-    { status, headers: baseHeaders },
+    { status, headers: { ...baseHeaders, ...headers } },
   );
 }
 
 /** Convert any thrown value into a safe response. Internal details are logged, never returned. */
 export function toErrorResponse(err: unknown, context: Record<string, unknown> = {}): Response {
-  if (err instanceof ApiError) return fail(err.status, err.code, err.message, err.details);
+  if (err instanceof ApiError) {
+    const retry = (err.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds;
+    return fail(err.status, err.code, err.message, err.details, retry ? { "retry-after": String(retry) } : {});
+  }
   logger.error("unhandled api error", { ...context, err });
   return fail(500, "INTERNAL_ERROR", "Something went wrong. Please try again.");
 }

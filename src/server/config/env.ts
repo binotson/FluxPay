@@ -40,6 +40,10 @@ export const serverEnvSchema = z
     FIREBASE_PROJECT_ID: optionalString,
     FIREBASE_CLIENT_EMAIL: optionalString,
     FIREBASE_PRIVATE_KEY: optionalString,
+    /** Local Auth emulator, e.g. 127.0.0.1:9099. Forbidden in production. */
+    FIREBASE_AUTH_EMULATOR_HOST: optionalString,
+    /** Session cookie lifetime (Firebase allows 5 minutes to 14 days). */
+    SESSION_MAX_AGE_DAYS: z.coerce.number().int().min(1).max(14).default(5),
 
     // Phase 6 — Paystack (webhooks are verified with the secret key)
     PAYSTACK_SECRET_KEY: optionalString,
@@ -98,6 +102,13 @@ export const serverEnvSchema = z
       }
       if (/localhost|127\.0\.0\.1/.test(env.APP_URL)) {
         ctx.addIssue({ code: "custom", path: ["APP_URL"], message: "production must not use localhost" });
+      }
+      if (env.FIREBASE_AUTH_EMULATOR_HOST) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["FIREBASE_AUTH_EMULATOR_HOST"],
+          message: "the Auth emulator must never be used in production",
+        });
       }
       require("DATABASE_URL_UNPOOLED", "migrations");
       require("FIREBASE_PROJECT_ID", "authentication");
