@@ -17,7 +17,8 @@ import { priceProduct, type PricingConfig, type UnpriceableReason } from "./pric
  */
 
 export interface StaffActor {
-  userId: string;
+  /** null only for operator scripts run on the server (recorded with their user agent). */
+  userId: string | null;
   role: UserRole;
   ipHash: string | null;
   userAgent: string | null;
@@ -417,6 +418,25 @@ export async function updateProductStatus(
 
     const [after] = await tx.update(serviceProducts).set(patch).where(eq(serviceProducts.id, productId)).returning();
     await audit(tx, actor, "catalogue.product.status_updated", productId, input.reason, before, after!);
+  });
+  return toAdminProduct(await entryFor(db, environment, productId));
+}
+
+/** Change the customer-facing name. Slug, prices and supplier mapping are unchanged. */
+export async function renameProduct(
+  db: Database,
+  environment: SupplierEnvironment,
+  actor: StaffActor,
+  productId: string,
+  input: { name: string; reason: string },
+): Promise<AdminProduct> {
+  const name = input.name.trim();
+  if (name.length < 2 || name.length > 120) throw new ApiError(400, "VALIDATION_FAILED", "Choose a name of 2 to 120 characters.");
+  await db.transaction(async (tx) => {
+    const before = await lockProduct(tx, productId);
+    if (before.name === name) return;
+    const [after] = await tx.update(serviceProducts).set({ name }).where(eq(serviceProducts.id, productId)).returning();
+    await audit(tx, actor, "catalogue.product.renamed", productId, input.reason, before, after!);
   });
   return toAdminProduct(await entryFor(db, environment, productId));
 }

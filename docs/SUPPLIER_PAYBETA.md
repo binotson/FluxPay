@@ -82,3 +82,11 @@ The read-only check is still `npm run vtu:sandbox-check` (add `-- --smartcard �
 
 - `npm run vtu:sandbox-check -- [--smartcard N] [--meter N]` is a read-only report: balance, catalogue counts and warnings, optional validation, and the shape of a "not found" query. It refuses the live API.
 - `npm run vtu:sync` loads the catalogue into `provider_products`. It is idempotent, and the Phase 8 worker will schedule it. Staff then create, price and activate retail products through the admin catalogue API (Phase 4).
+- `npm run catalogue:price -- --markup-bps 500 [--apply]` puts every available, not-yet-listed supplier product on sale with one rule:
+  - **fixed-price products** (data, cable TV) are sold at the supplier price plus the markup, rounded **up** to whole naira;
+  - **airtime and electricity** are sold at face value, from ₦50 to ₦50,000 and from ₦1,000 to ₦100,000. Change the limits with `--airtime-min/max` and `--electricity-min/max`. Our margin on these is the supplier's commission.
+  - **Without `--apply` it only previews.** It never touches products already listed.
+  - It goes through the admin catalogue service, so it never sells below cost, and every change is audit-logged with the user agent `cli:catalogue-price`.
+  - Customer-facing names have the supplier's price removed ("1GB Weekly Plan - 800 Naira" → "1GB Weekly Plan").
+  - Run it again after `vtu:sync` to list new products. Existing prices are changed one by one through the admin API.
+  - `npm run catalogue:price -- --fix-names [--apply]` removes the supplier's price from listed names that still show it (e.g. "Plan/750"), and changes nothing else. Each rename is audit-logged.

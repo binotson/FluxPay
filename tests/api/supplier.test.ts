@@ -174,3 +174,37 @@ describe("supplier webhooks", () => {
     vtu.configured = true;
   });
 });
+
+describe("operator pricing script actor", () => {
+  it("records changes by a server script with no user id but its user agent, and still refuses below-cost prices", async () => {
+    const { createProductFromSupplier, updateProductStatus } = await import("@/server/services/catalogue/admin-catalogue-service");
+    const { adminAuditLogs } = await import("@/server/db/schema");
+    const { isNull, isNotNull, and: andOp } = await import("drizzle-orm");
+    await syncSupplierCatalogue(db, vtu, new Date());
+    const [pp] = await db
+      .select()
+      .from(providerProducts)
+      .where(andOp(eq(providerProducts.isAvailable, true), isNull(providerProducts.serviceProductId), isNotNull(providerProducts.costKobo)))
+      .limit(1);
+    expect(pp).toBeDefined();
+    const actor = { userId: null, role: "SUPER_ADMIN" as const, ipHash: null, userAgent: "cli:catalogue-price" };
+
+    await expect(
+      createProductFromSupplier(db, "TEST", actor, { providerProductId: pp!.id, pricing: { pricingMode: "FIXED_PRICE", fixedPriceKobo: 1n }, reason: "too cheap" }, new Date()),
+    ).rejects.toMatchObject({ code: "PRICE_BELOW_COST" });
+
+    const product = await createProductFromSupplier(db, "TEST", actor, { providerProductId: pp!.id, pricing: { pricingMode: "COST_PLUS_BPS", markupBps: 500 }, reason: "owner rule 5%" }, new Date());
+    await updateProductStatus(db, "TEST", actor, product.id, { isActive: true, reason: "owner rule 5%" });
+    const logs = await db.select().from(adminAuditLogs).where(eq(adminAuditLogs.targetId, product.id));
+    expect(logs.length).toBe(2);
+    for (const log of logs) expect(log).toMatchObject({ actorUserId: null, actorRole: "SUPER_ADMIN", userAgent: "cli:catalogue-price", reason: "owner rule 5%" });
+
+    const { renameProduct } = await import("@/server/services/catalogue/admin-catalogue-service");
+    const renamed = await renameProduct(db, "TEST", actor, product.id, { name: "  Clean name  ", reason: "remove supplier price" });
+    expect(renamed.name).toBe("Clean name");
+    await renameProduct(db, "TEST", actor, product.id, { name: "Clean name", reason: "no change" });
+    const after = await db.select().from(adminAuditLogs).where(eq(adminAuditLogs.targetId, product.id));
+    expect(after.filter((l) => l.action === "catalogue.product.renamed")).toHaveLength(1);
+    await expect(renameProduct(db, "TEST", actor, product.id, { name: "x", reason: "too short" })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+});

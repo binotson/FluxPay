@@ -5,7 +5,10 @@ import type { Database, DbExecutor } from "@/server/db/types";
 import { ApiError } from "@/server/http/response";
 import { getSystemAccountId, lockAccount } from "@/server/services/ledger/accounts";
 import { inMoneyTransaction, postLedgerTransaction } from "@/server/services/ledger/posting";
-import type { StaffActor } from "@/server/services/catalogue/admin-catalogue-service";
+import type { StaffActor as AnyStaffActor } from "@/server/services/catalogue/admin-catalogue-service";
+
+/** Refund decisions always belong to a signed-in person, never an operator script. */
+type StaffActor = AnyStaffActor & { userId: string };
 
 /**
  * Refunds for orders that were DELIVERED (settled) but the customer reports a

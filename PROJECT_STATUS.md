@@ -322,7 +322,14 @@ Test accounts `fluxpay-e2e-*@example.com` were deleted from Firebase afterwards;
 
 **Still open with Paybeta:** webhook payloads and secret (needs a public URL), test meters and smartcards, whether the 5-minute rule is the same in live, and the DStv Xtraview variants.
 
-**Not yet on sale:** products need a retail price before customers can buy them. That's an admin step (`/api/v1/admin/catalogue`; the admin UI is Phase 12), and **the markup is the owner's decision**.
+**Prices set (owner's rule: 5%, 2026-11-29)** with the new `npm run catalogue:price -- --markup-bps 500 --apply` (see `docs/SUPPLIER_PAYBETA.md`, "Operations"):
+- data and cable TV: supplier price + 5%, rounded up to whole naira (₦100 → ₦105; DStv Starter ₦6,000 → ₦6,300);
+- airtime: face value, ₦50–₦50,000;
+- electricity: face value, ₦1,000–₦100,000.
+
+On airtime and electricity, the margin is Paybeta's 2.5% commission.
+
+**Result: 250 products on sale** in development (175 data, 59 cable TV, 4 airtime, 12 electricity), checked on the Buy page with a real sign-in on desktop and mobile. Names no longer show the supplier's price; 3 names were cleaned afterwards with `--fix-names`. Every change is audit-logged as `cli:catalogue-price`, because no staff account exists yet. Refund decisions still require a signed-in person.
 
 ### Real Gemini run (2026-11-29)
 
@@ -570,7 +577,6 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 |---|---|
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
 | **Paid AI provider** (Anthropic recommended) | Production use of the assistant; the free Gemini key is development-only |
-| **Retail prices (markup) for sandbox products** | Showing products on the Buy page in development |
 | Answers from Paybeta support (see `docs/SUPPLIER_PAYBETA.md`, "Still open") | Webhooks, electricity and cable in the sandbox, and going live |
 | **Paystack test keys** (`sk_test_…`, `pk_test_…`) and the webhook URL set in the Paystack dashboard | A real sandbox payment end to end (Phase 6 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
@@ -597,6 +603,5 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 - The same assistant pipeline, using the existing `transcript` column and `channel: VOICE`.
 
 **Waiting on the owner:**
-- retail prices (markup) for the products to sell;
 - the open questions for Paybeta support;
 - a paid AI provider key before launch.
