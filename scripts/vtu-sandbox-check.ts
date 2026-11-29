@@ -6,7 +6,7 @@
  *   npm run vtu:sandbox-check
  *   npm run vtu:sandbox-check -- --smartcard 1234567890 --meter 12345678901
  */
-import "dotenv/config";
+import "./load-env";
 import { getEnv } from "@/server/config/env";
 import { PaybetaProvider } from "@/server/integrations/vtu/paybeta";
 

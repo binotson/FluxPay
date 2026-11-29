@@ -32,7 +32,7 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `AI_PROVIDER_API_KEY` | Phase 9 | 9 | **Secret** |
 | `AI_PROVIDER_MODEL` | Phase 9 | 9 | |
 | `AI_PROVIDER_BASE_URL` | optional | 9 | |
-| `FIELD_ENCRYPTION_KEY` | prod | 1 | 32 bytes, base64. Encrypts electricity tokens and MFA secrets. **Secret** |
+| `FIELD_ENCRYPTION_KEY` | prod (and for electricity in dev) | 1 | 32 bytes, base64. Encrypts electricity tokens (AES-256-GCM, bound to the order) and MFA secrets. Electricity purchases are refused without it. **Secret** |
 | `HASH_SECRET` | prod | 1 | ≥ 32 chars. Hashes IPs and tokens before storage. **Secret** |
 
 Changes from the original spec list:
@@ -60,3 +60,8 @@ See [SUPPLIER_PAYBETA.md](SUPPLIER_PAYBETA.md). In short:
 2. Run `npm run vtu:sandbox-check` (read-only).
 3. Run `npm run vtu:sync`.
 4. Set the Paybeta console webhook URL to `<APP_URL>/api/v1/webhooks/vtu`.
+
+## Where real values live
+
+- **`.env.local`:** git-ignored. The app (Next.js) and all `npm run` scripts read it (`scripts/load-env.ts`).
+- **`.env.example`:** committed, placeholders only. A test (`tests/repo/env-template.test.ts`) fails if a credential is ever put there.

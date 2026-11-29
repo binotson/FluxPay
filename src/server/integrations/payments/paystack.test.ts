@@ -129,6 +129,7 @@ describe("verify", () => {
 
   it.each([
     [404, { status: false, message: "Transaction reference not found" }, "NOT_FOUND"],
+    [400, { status: false, message: "Transaction reference not found" }, "NOT_FOUND"],
     [401, { status: false, message: "Invalid key" }, "REJECTED"],
     [400, { status: false, message: "Bad request" }, "REJECTED"],
     [429, { status: false, message: "Slow down" }, "UNAVAILABLE"],

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { BottomNav, SidebarNav } from "@/components/app-shell/nav";
+import { BottomNav, BottomNavList, SidebarNav, SidebarNavList } from "@/components/app-shell/nav";
 import { AccountThemeToggle, UserMenu } from "@/components/app-shell/user-menu";
 import { Logo, Skeleton } from "@/components/ui/misc";
 import { getCurrentProfileOrNull } from "@/server/auth/current-user";
@@ -25,7 +25,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <Link href="/overview" className="px-2">
           <Logo />
         </Link>
-        <SidebarNav />
+        <Suspense fallback={<SidebarNavList pathname="" />}>
+          <SidebarNav />
+        </Suspense>
         <p className="mt-auto px-3 text-xs text-muted-foreground">Just Ask. We Handle the Rest.</p>
       </aside>
 
@@ -45,7 +47,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </main>
       </div>
 
-      <BottomNav className="md:hidden" />
+      <Suspense fallback={<BottomNavList pathname="" className="md:hidden" />}>
+        <BottomNav className="md:hidden" />
+      </Suspense>
     </div>
   );
 }

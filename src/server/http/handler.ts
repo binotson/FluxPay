@@ -1,5 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
 import { authenticateRequest, type AuthContext } from "@/server/auth/authenticate";
 import { assertSameOrigin } from "@/server/auth/csrf";
 import { assertPermission, assertRole, isSensitive, type Permission, type UserRole } from "@/server/auth/rbac";
@@ -35,6 +37,21 @@ export interface AuthedRouteOptions {
 
 type NextRouteContext<P> = { params: Promise<P> };
 
+/**
+ * API responses are never prerendered. With Cache Components, a GET handler
+ * that reads nothing from the request (e.g. /catalogue/categories) would
+ * otherwise run during `next build` and serve the build-time result forever.
+ * Next.js's prerender signal is rethrown; outside a request scope (unit tests
+ * calling handlers directly) there is nothing to mark, so that error is ignored.
+ */
+async function requestTime(): Promise<void> {
+  try {
+    await connection();
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+}
+
 function withRequestId(res: Response, requestId: string): Response {
   res.headers.set("x-request-id", requestId);
   return res;
@@ -44,6 +61,7 @@ export function publicRoute<P = Record<string, never>>(
   fn: (args: RouteArgs<P>) => Promise<Response>,
 ) {
   return async (request: Request, ctx?: NextRouteContext<P>): Promise<Response> => {
+    await requestTime();
     const requestId = randomUUID();
     try {
       const params = ((await ctx?.params) ?? {}) as P;
@@ -59,6 +77,7 @@ export function authedRoute<P = Record<string, never>>(
   fn: (args: AuthedRouteArgs<P>) => Promise<Response>,
 ) {
   return async (request: Request, ctx?: NextRouteContext<P>): Promise<Response> => {
+    await requestTime();
     const requestId = randomUUID();
     try {
       const d = deps();

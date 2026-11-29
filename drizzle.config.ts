@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./scripts/load-env";
 import { defineConfig } from "drizzle-kit";
 
 /**
@@ -14,6 +14,6 @@ export default defineConfig({
   strict: true,
   verbose: true,
   dbCredentials: {
-    url: process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL ?? "",
+    url: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || "",
   },
 });

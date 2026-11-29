@@ -41,6 +41,9 @@ export function supplierEnvironmentFor(appEnv: string): SupplierEnvironment {
 
 export interface SupplierOffer {
   providerProductId: string;
+  providerId: string;
+  /** Adapter-private purchase data from the catalogue sync (raw.meta). */
+  meta: Record<string, string>;
   providerCode: string;
   providerName: string;
   providerPriority: number;
@@ -63,6 +66,12 @@ export interface CatalogueEntry {
   offers: SupplierOffer[];
   pricing: PricingResult;
   sellable: boolean;
+}
+
+function metaFromRaw(raw: unknown): Record<string, string> {
+  const meta = raw && typeof raw === "object" ? (raw as { meta?: unknown }).meta : undefined;
+  if (!meta || typeof meta !== "object") return {};
+  return Object.fromEntries(Object.entries(meta as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"));
 }
 
 function compareOffers(a: SupplierOffer, b: SupplierOffer): number {
@@ -117,6 +126,8 @@ export async function loadCatalogue(
       serviceProductId: providerProducts.serviceProductId,
       currency: providerProducts.currency,
       providerProductId: providerProducts.id,
+      providerId: serviceProviders.id,
+      raw: providerProducts.raw,
       providerCode: serviceProviders.code,
       providerName: serviceProviders.name,
       providerPriority: serviceProviders.priority,
@@ -140,7 +151,7 @@ export async function loadCatalogue(
       ),
     );
 
-  const offersByProduct = new Map<string, Array<SupplierOffer & { currency: string }>>();
+  const offersByProduct = new Map<string, (typeof offerRows)[number][]>();
   for (const o of offerRows) {
     if (!o.serviceProductId) continue;
     const list = offersByProduct.get(o.serviceProductId) ?? [];
@@ -154,6 +165,8 @@ export async function loadCatalogue(
       .map(
         (o): SupplierOffer => ({
           providerProductId: o.providerProductId,
+          providerId: o.providerId,
+          meta: metaFromRaw(o.raw),
           providerCode: o.providerCode,
           providerName: o.providerName,
           providerPriority: o.providerPriority,

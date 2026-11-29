@@ -33,7 +33,8 @@ export const serverEnvSchema = z
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
     DATABASE_URL: postgresUrl,
-    DATABASE_URL_UNPOOLED: postgresUrl.optional(),
+    // Empty means unset (as for every optional variable).
+    DATABASE_URL_UNPOOLED: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), postgresUrl.optional()),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
 
     // Phase 2 — Firebase Admin (service account)

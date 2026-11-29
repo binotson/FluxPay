@@ -5,7 +5,7 @@
  *
  *   npm run payments:reconcile
  */
-import "dotenv/config";
+import "./load-env";
 import { deps } from "@/server/container";
 import { getPool } from "@/server/db/client";
 import { reconcilePendingPayments } from "@/server/services/payments/funding-service";

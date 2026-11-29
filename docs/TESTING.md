@@ -148,3 +148,27 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
   - webhook stored once without tokens; a status change is stored separately; forged or unsigned → 401, nothing stored; unconfigured → 503.
 - **Environment:** the live supplier URL is refused outside production, and production requires it.
 - **Not yet verified against Paybeta itself:** this needs a sandbox key. Run `npm run vtu:sandbox-check`.
+
+## Phase 8 coverage
+
+- **Order flows** (19 tests, PGlite, simulated supplier):
+  - **Quotes:** pricing, destination normalisation, clear validation errors, smartcard and meter verification.
+  - **Confirm:** verified email and idempotency key required; buys once at the supplier's actual charge; same-key replays are no-ops; a different key is refused.
+  - **Refusals:** insufficient funds (nothing moves); expired quotes; changed prices.
+  - **Electricity:** token encrypted at rest and readable only by the owner.
+  - **Uncertain outcomes:** a timeout stays in escrow, then settles; a rejection is refunded only after the query confirms it; "not found" counts only after the grace period; flagged after 10 checks and still resolved later; a webhook brings the check forward, but its body is not trusted.
+  - **History:** paging, masking, quotes hidden.
+  - **Other:** quote expiry; refund request, approve and reject (MFA); ledger consistent.
+- **Concurrency** (real PostgreSQL, 3 consecutive runs):
+  - a 10× double-tap with the same key → 1 purchase;
+  - 15 orders racing a balance that covers 6 → exactly 6 bought;
+  - 3 workers racing 20 pending purchases → each claimed once, 10 settled and 10 reversed, nothing re-purchased;
+  - submit and worker resolving the same attempt → 1 settlement;
+  - ledger consistent.
+- **Unit:** references (Lagos date, supplier-safe), phone and meter normalisation, outcome rules, backoff, AES-256-GCM (round trip, record binding, tamper detection).
+- **Repo guard:** `.env.example` must contain no credentials.
+- **Real Paystack test API:** initialize, verify and unknown reference all exercised. This found two behaviours the docs-based tests had missed, both now fixed:
+  - an unknown reference returns HTTP 400 → now `NOT_FOUND`;
+  - a new unpaid transaction reports `abandoned` → kept `PENDING` for 30 minutes.
+
+  The hosted checkout is protected by a Cloudflare bot check, so completing a payment needs a person.

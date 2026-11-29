@@ -133,7 +133,9 @@ export class PaystackProvider implements PaymentProvider {
       // Non-JSON error page; handled by status below.
     }
     const message = str(json.message) ?? `HTTP ${res.status}`;
-    if (res.status === 404) throw new GatewayError(message, "NOT_FOUND");
+    // Paystack answers an unknown reference with HTTP 400 "Transaction reference not found"
+    // (observed against the live test API, 2026-11-29).
+    if (res.status === 404 || /reference not found/i.test(message)) throw new GatewayError(message, "NOT_FOUND");
     if (res.status >= 500 || res.status === 429) throw new GatewayError(message, "UNAVAILABLE");
     if (!res.ok || json.status !== true) throw new GatewayError(message, "REJECTED");
     return asObject(json.data);

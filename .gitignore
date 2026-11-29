@@ -45,3 +45,6 @@ next-env.d.ts
 /coverage
 /playwright-report
 /test-results
+
+# local scratch scripts (never committed)
+/.*.tmp.*

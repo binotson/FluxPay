@@ -7,14 +7,14 @@
  * Never run automatically on application start. Review the SQL in ./drizzle
  * (and take a Neon branch/backup) before migrating production.
  */
-import "dotenv/config";
+import "./load-env";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 
 async function main() {
   const appEnv = process.env.APP_ENV ?? "development";
-  const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL_UNPOOLED (or DATABASE_URL) is not set");
 
   if (appEnv === "production" && !process.argv.includes("--confirm-production")) {

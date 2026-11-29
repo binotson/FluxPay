@@ -161,6 +161,18 @@ describe("confirming after checkout", () => {
     expect(await walletBalance(db, c.userId)).toBe(250_000n);
   });
 
+  it("keeps a fresh unpaid payment pending even though Paystack calls it 'abandoned'", async () => {
+    const c = await customer();
+    const { reference } = (await start(c.cookie)).json.data;
+    gateway.settle(reference, { status: "ABANDONED" });
+    expect((await confirmAs(c.cookie, reference)).json.data).toMatchObject({ status: "PENDING", credited: false });
+    clock = new Date(clock.getTime() + 31 * 60_000);
+    expect((await confirmAs(c.cookie, reference)).json.data).toMatchObject({ status: "ABANDONED", credited: false });
+    // Paying later still credits it.
+    gateway.settle(reference, { status: "SUCCESSFUL" });
+    expect((await confirmAs(c.cookie, reference)).json.data).toMatchObject({ status: "SUCCESSFUL", credited: true });
+  });
+
   it("does not credit failed payments", async () => {
     const c = await customer();
     const { reference } = (await start(c.cookie)).json.data;

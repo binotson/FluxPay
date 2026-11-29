@@ -22,7 +22,8 @@
     "ledger:verify": "tsx --conditions=react-server scripts/verify-ledger.ts",
     "payments:reconcile": "tsx --conditions=react-server scripts/reconcile-payments.ts",
     "vtu:sync": "tsx --conditions=react-server scripts/vtu-sync.ts",
-    "vtu:sandbox-check": "tsx --conditions=react-server scripts/vtu-sandbox-check.ts"
+    "vtu:sandbox-check": "tsx --conditions=react-server scripts/vtu-sandbox-check.ts",
+    "worker": "tsx --conditions=react-server scripts/worker.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

@@ -3,7 +3,7 @@
  *   npm run vtu:sync
  * Staff then put products on sale and price them via the admin catalogue API.
  */
-import "dotenv/config";
+import "./load-env";
 import { deps } from "@/server/container";
 import { getPool } from "@/server/db/client";
 import { syncSupplierCatalogue } from "@/server/services/catalogue/supplier-sync";

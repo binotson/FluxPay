@@ -15,6 +15,7 @@ import {
 } from "@/lib/dashboard/format";
 import type { DashboardSummary, RecentOrder, ServiceType } from "@/lib/dashboard/types";
 import type { FundingAvailability } from "./fund-wallet";
+import { SERVICE_SLUGS } from "@/lib/orders/services";
 import { WalletCard } from "./wallet-card";
 
 export interface DashboardUser {
@@ -40,10 +41,13 @@ export function DashboardView({
   user,
   summary,
   funding,
+  availableServices = [],
 }: {
   user: DashboardUser;
   summary: DashboardSummary;
   funding: FundingAvailability;
+  /** Services with at least one product on sale. */
+  availableServices?: ServiceType[];
 }) {
   const name = firstName(user.displayName);
 
@@ -86,20 +90,34 @@ export function DashboardView({
           <h2 id="services-heading" className="text-lg font-semibold">
             Services
           </h2>
-          <Badge variant="outline">Coming soon</Badge>
+          {availableServices.length === 0 ? <Badge variant="outline">Coming soon</Badge> : null}
         </div>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {SERVICE_ORDER.map((service) => {
             const Icon = SERVICE_ICONS[service];
-            return (
-              <li
-                key={service}
-                className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-card p-4 opacity-80"
-              >
+            const inner = (
+              <>
                 <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground">
                   <Icon className="size-5" aria-hidden />
                 </span>
                 <span className="font-medium">{SERVICE_LABELS[service]}</span>
+              </>
+            );
+            return (
+              <li key={service}>
+                {availableServices.includes(service) ? (
+                  <Link
+                    href={`/buy/${SERVICE_SLUGS[service]}`}
+                    className="flex h-full flex-col items-start gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary hover:bg-accent/40"
+                  >
+                    {inner}
+                  </Link>
+                ) : (
+                  <div className="flex h-full flex-col items-start gap-3 rounded-2xl border border-border bg-card p-4 opacity-70">
+                    {inner}
+                    {availableServices.length > 0 ? <span className="text-xs text-muted-foreground">Coming soon</span> : null}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -123,7 +141,8 @@ export function DashboardView({
                 {summary.recentOrders.map((order) => {
                   const Icon = SERVICE_ICONS[order.serviceType];
                   return (
-                    <li key={order.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <li key={order.id}>
+                      <Link href={`/orders/${order.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                         <Icon className="size-4.5" aria-hidden />
                       </span>
@@ -137,6 +156,7 @@ export function DashboardView({
                         <span className="tabular text-sm font-semibold">{naira(order.amountKobo)}</span>
                         <OrderStatusBadge status={order.status} />
                       </div>
+                      </Link>
                     </li>
                   );
                 })}

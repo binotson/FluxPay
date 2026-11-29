@@ -27,6 +27,9 @@ import { creditWalletFromPaymentTx, findWallet } from "@/server/services/wallet/
 
 type FundingDeps = Pick<Deps, "db" | "payments" | "now">;
 
+/** Only call an unpaid payment abandoned after this long. */
+export const ABANDON_AFTER_MS = 30 * 60_000;
+
 const DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" });
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -213,6 +216,9 @@ export async function confirmFunding(
     }
 
     if (verified.status === "PENDING") return locked;
+    // Paystack reports a freshly initialized, not-yet-paid transaction as
+    // "abandoned"; the customer may still be on the checkout page.
+    if (verified.status === "ABANDONED" && now.getTime() - locked.createdAt.getTime() < ABANDON_AFTER_MS) return locked;
 
     const [row] = await tx
       .update(paymentTransactions)

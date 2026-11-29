@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Receipt, ShoppingBag, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -11,12 +11,11 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-/**
- * Only screens that exist are listed. Services, the assistant and
- * transaction history join the navigation in the phases that build them.
- */
-export const NAV_ITEMS: readonly NavItem[] = [
+/** Only screens that exist are listed; the assistant joins in Phase 9. */
+export const NAV_ITEMS: readonly (NavItem & { match?: string })[] = [
   { href: "/overview", label: "Overview", icon: LayoutDashboard },
+  { href: "/buy/data", label: "Buy", icon: ShoppingBag, match: "/buy" },
+  { href: "/orders", label: "Orders", icon: Receipt },
   { href: "/wallet", label: "Wallet", icon: Wallet },
   { href: "/account", label: "Account", icon: UserRound },
 ];
@@ -25,12 +24,17 @@ export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Reads the URL, so it must render inside <Suspense> (dynamic routes). */
 export function SidebarNav() {
-  const pathname = usePathname();
+  return <SidebarNavList pathname={usePathname()} />;
+}
+
+/** Pure list: also the Suspense fallback (no active item). */
+export function SidebarNavList({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-        const active = isActivePath(pathname, href);
+      {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+        const active = isActivePath(pathname, match ?? href);
         return (
           <Link
             key={href}
@@ -51,7 +55,10 @@ export function SidebarNav() {
 }
 
 export function BottomNav({ className }: { className?: string }) {
-  const pathname = usePathname();
+  return <BottomNavList pathname={usePathname()} className={className} />;
+}
+
+export function BottomNavList({ pathname, className }: { pathname: string; className?: string }) {
   return (
     <nav
       aria-label="Main"
@@ -60,9 +67,9 @@ export function BottomNav({ className }: { className?: string }) {
         className,
       )}
     >
-      <ul className="mx-auto grid max-w-md grid-cols-3">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = isActivePath(pathname, href);
+      <ul className="mx-auto grid max-w-md grid-cols-5">
+        {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+          const active = isActivePath(pathname, match ?? href);
           return (
             <li key={href}>
               <Link

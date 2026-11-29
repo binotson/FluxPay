@@ -47,6 +47,25 @@ How a payment is confirmed:
 
 `status` is one of `PENDING`, `SUCCESSFUL`, `FAILED`, `ABANDONED`, `REVERSED`. Paystack sends the customer back to `/wallet/funding/complete?reference=…`.
 
+## Orders (Phase 8)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/orders/quote` | signed in | `{ productSlug, destination, amountKobo?, meterType? }`. Verifies the smartcard or meter with the supplier. Holds the price for **5 minutes**. No money moves. Rate limit: 30/10 min |
+| POST | `/orders/:id/confirm` | signed in, **verified email**, header `Idempotency-Key` (16–100 chars, one per quote) | Holds the funds and buys. Repeating with the same key never buys twice. Errors: `INSUFFICIENT_FUNDS`, `QUOTE_EXPIRED`, `PRICE_CHANGED`, `PRODUCT_UNAVAILABLE`. Rate limit: 20/10 min |
+| GET | `/orders?cursor=&limit=` | signed in | Own purchases, newest first. Destinations are masked. Unconfirmed quotes are hidden |
+| GET | `/orders/:id` | signed in (own order) | Full destination. The electricity token is included once delivered; it is stored encrypted |
+| POST | `/orders/:id/refund-request` | signed in (own order) | `{ reason }`. Delivered orders only, within 7 days |
+| GET | `/admin/refunds?status=` | `refunds.approve` (MFA) | |
+| POST | `/admin/refunds/:id/approve` and `/reject` | `refunds.approve` (MFA) | `{ reason }`. Audited. Approval posts a ledger REFUND (wallet ← revenue) |
+
+Order statuses customers see:
+- `QUOTED`, then `PROCESSING`.
+- Then `SUCCESSFUL`, `PENDING` (being confirmed with the provider) or `FAILED` (money returned).
+- `RECONCILIATION_REQUIRED` is shown to customers as "Processing"; staff are alerted.
+- `REFUND_PENDING`, then `REFUNDED`.
+- `EXPIRED` (a quote that was never confirmed).
+
 ## Supplier webhooks (Phase 7)
 
 | Method | Path | Auth | Notes |

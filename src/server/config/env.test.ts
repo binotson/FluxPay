@@ -17,6 +17,8 @@ describe("parseServerEnv", () => {
 
   it("treats empty strings as unset", () => {
     expect(parseServerEnv({ ...base, PAYSTACK_SECRET_KEY: "" }).PAYSTACK_SECRET_KEY).toBeUndefined();
+    expect(parseServerEnv({ ...base, DATABASE_URL_UNPOOLED: "" }).DATABASE_URL_UNPOOLED).toBeUndefined();
+    expect(() => parseServerEnv({ ...base, DATABASE_URL_UNPOOLED: "mysql://x" })).toThrow(EnvValidationError);
   });
 
   it("rejects a non-postgres DATABASE_URL", () => {

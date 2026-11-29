@@ -37,6 +37,7 @@ Health checks:
 | `npm run db:generate` | Generate a migration from schema changes |
 | `npm run db:migrate` | Apply migrations (production needs `-- --confirm-production`) |
 | `npm run db:check` | Validate migration history consistency |
+| `npm run worker` | Background worker: order reconciliation, payment reconciliation, catalogue sync (`-- --once` for one pass) |
 | `npm run vtu:sandbox-check` | Read-only Paybeta sandbox report (never purchases) |
 | `npm run vtu:sync` | Load the supplier catalogue into `provider_products` |
 | `npm run payments:reconcile` | Re-verify pending wallet-funding payments with Paystack |

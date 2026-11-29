@@ -56,3 +56,24 @@ docs/                     documentation
 
 - DB driver: `pg` Pool against Neon's pooled endpoint. It supports interactive transactions and row locks. Migrations use the unpooled endpoint.
 - Next.js 16 with Cache Components. API handlers call `connection()` so they are always request-time. Financial data is never cached.
+
+## Purchases and the worker (Phase 8)
+
+1. **Quote:** price the product, verify the smartcard or meter, and hold the price for 5 minutes.
+2. **Confirm** (with an idempotency key), in one transaction:
+   - set the order to `PROCESSING`;
+   - move the funds from the wallet to escrow;
+   - create a supplier attempt with a supplier reference that never changes.
+3. **Call the supplier outside any transaction,** then apply the outcome:
+   - **delivered:** settle at the supplier's actual charge;
+   - **confirmed failure:** reverse to the wallet;
+   - **anything else:** `PENDING`.
+4. **Worker** (`npm run worker`, or `--once` from cron; Postgres only):
+   - expires quotes;
+   - turns supplier webhooks into an immediate status query;
+   - claims due attempts with `FOR UPDATE SKIP LOCKED` plus a lease, and queries the supplier with the original reference;
+   - re-checks at 2, 3, 5, 10, 15, 30, 60, 120, 240 and 360 minutes, then every 6 hours;
+   - after 10 inconclusive checks, flags `RECONCILIATION_REQUIRED` and creates a `reconciliation_records` row;
+   - every 10 minutes, reconciles wallet-funding payments;
+   - every 6 hours, syncs the catalogue (advisory lock).
+5. **Two rules hold throughout:** a purchase is never re-sent, and money is never returned on a guess. Supplier "not found" counts as failure only 10 minutes after submission.
