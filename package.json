@@ -19,7 +19,8 @@
     "test:emulator": "firebase emulators:exec --only auth --project demo-fluxpay \"vitest run tests/emulator\"",
     "emulators": "firebase emulators:start --only auth --project demo-fluxpay",
     "test:e2e": "playwright test",
-    "ledger:verify": "tsx --conditions=react-server scripts/verify-ledger.ts"
+    "ledger:verify": "tsx --conditions=react-server scripts/verify-ledger.ts",
+    "payments:reconcile": "tsx --conditions=react-server scripts/reconcile-payments.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

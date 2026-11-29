@@ -12,6 +12,7 @@ export const SYSTEM_ACCOUNTS = {
   purchaseEscrow: "system:purchase_escrow",
   salesRevenue: "system:sales_revenue",
   costOfSales: "system:cost_of_sales",
+  paymentFees: "system:payment_fees",
 } as const;
 
 export type SystemAccountKey = keyof typeof SYSTEM_ACCOUNTS;

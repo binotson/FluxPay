@@ -17,7 +17,7 @@ const verifiedUser = { displayName: "Amina Bello", emailVerified: true };
 
 describe("DashboardView", () => {
   it("shows real empty states for a new account", () => {
-    render(<DashboardView user={verifiedUser} summary={emptySummary} />);
+    render(<DashboardView funding="not_configured" user={verifiedUser} summary={emptySummary} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome back, Amina");
     expect(screen.getByTestId("wallet-balance")).toHaveTextContent("₦0.00");
     expect(screen.getByTestId("reward-points")).toHaveTextContent("0");
@@ -26,14 +26,14 @@ describe("DashboardView", () => {
   });
 
   it("keeps wallet funding disabled until payments are available", () => {
-    render(<DashboardView user={verifiedUser} summary={emptySummary} />);
+    render(<DashboardView funding="not_configured" user={verifiedUser} summary={emptySummary} />);
     const fund = screen.getByRole("button", { name: /fund wallet/i });
     expect(fund).toBeDisabled();
     expect(fund).toHaveAccessibleDescription(/coming soon/i);
   });
 
   it("asks unverified users to verify their email", () => {
-    render(<DashboardView user={{ displayName: null, emailVerified: false }} summary={emptySummary} />);
+    render(<DashboardView funding="not_configured" user={{ displayName: null, emailVerified: false }} summary={emptySummary} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome to FluxPay");
     expect(screen.getByRole("link", { name: /verify now/i })).toHaveAttribute("href", "/verify-email");
   });
@@ -64,7 +64,7 @@ describe("DashboardView", () => {
         },
       ],
     };
-    render(<DashboardView user={verifiedUser} summary={summary} />);
+    render(<DashboardView funding="not_configured" user={verifiedUser} summary={summary} />);
     expect(screen.getByTestId("wallet-balance")).toHaveTextContent("₦12,345.67");
     expect(screen.getByTestId("reward-points")).toHaveTextContent("12,500");
 
@@ -81,6 +81,7 @@ describe("DashboardView", () => {
   it("explains a frozen wallet", () => {
     render(
       <DashboardView
+        funding="not_configured"
         user={verifiedUser}
         summary={{ ...emptySummary, wallet: { ...emptySummary.wallet!, status: "FROZEN" } }}
       />,
@@ -92,7 +93,7 @@ describe("DashboardView", () => {
 
 describe("WalletView", () => {
   it("shows an empty activity state", () => {
-    render(<WalletView overview={{ wallet: emptySummary.wallet, activity: [] }} />);
+    render(<WalletView funding="not_configured" overview={{ wallet: emptySummary.wallet, activity: [] }} />);
     expect(screen.getByText("No wallet activity yet")).toBeInTheDocument();
   });
 
@@ -120,7 +121,7 @@ describe("WalletView", () => {
         },
       ],
     };
-    render(<WalletView overview={overview} />);
+    render(<WalletView funding="not_configured" overview={overview} />);
     const items = within(screen.getByTestId("wallet-activity")).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Money out: −₦500.00");
     expect(items[0]).toHaveTextContent("Balance ₦1,500.00");

@@ -13,6 +13,8 @@ export interface CallOptions {
   origin?: string | null;
   ip?: string;
   headers?: Record<string, string>;
+  /** Exact body bytes (e.g. signed webhooks). Takes precedence over `body`. */
+  rawBody?: string;
 }
 
 function buildRequest(method: string, path: string, opts: CallOptions): Request {
@@ -25,7 +27,7 @@ function buildRequest(method: string, path: string, opts: CallOptions): Request 
   return new Request(`${APP_ORIGIN}${path}`, {
     method,
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.rawBody ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
 }
 

@@ -30,6 +30,23 @@ Every response uses one envelope:
 | POST | `/me/email-verification` | signed in | Re-reads the verification status from Firebase |
 | POST / DELETE | `/me/deletion-request` | signed in | Request or withdraw account deletion |
 
+## Wallet and funding (Phases 5–6)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/wallet` | signed in | Own balance and the 20 most recent ledger movements |
+| POST | `/payments/funding` | signed in, **verified email** | `{ "amountKobo": "500000" }`. Whole naira, ₦100–₦500,000. Rate limit: 10/hour. Returns `{ reference, amountKobo, authorizationUrl }`; send the customer to `authorizationUrl` |
+| POST | `/payments/funding/:reference/confirm` | signed in (own payment) | Re-verifies with Paystack and credits the wallet exactly once. Returns `{ reference, status, amountKobo, credited, message }`. Idempotent. Rate limit: 30/10 min |
+| POST | `/webhooks/paystack` | `x-paystack-signature` | Server-to-server. HMAC-SHA512 of the raw body with the secret key. Bad signature → 401, and nothing is stored |
+
+How a payment is confirmed:
+- **The browser redirect and the webhook body are never trusted.** Every confirmation calls Paystack's verify API and checks the reference, amount and currency against our record.
+- **A mismatch is never credited.** The payment is marked `FAILED` with `AMOUNT_MISMATCH` and an error is logged for staff.
+- **Duplicates are harmless.** Webhooks are de-duplicated by `event:data.id`, and the redirect, webhook and reconciler can all race safely.
+- **The webhook returns 503 when Paystack is unreachable,** so Paystack retries later.
+
+`status` is one of `PENDING`, `SUCCESSFUL`, `FAILED`, `ABANDONED`, `REVERSED`. Paystack sends the customer back to `/wallet/funding/complete?reference=…`.
+
 ## Catalogue (public, Phase 4)
 
 No sign-in is needed.

@@ -14,6 +14,7 @@ import {
   SERVICE_LABELS,
 } from "@/lib/dashboard/format";
 import type { DashboardSummary, RecentOrder, ServiceType } from "@/lib/dashboard/types";
+import type { FundingAvailability } from "./fund-wallet";
 import { WalletCard } from "./wallet-card";
 
 export interface DashboardUser {
@@ -35,7 +36,15 @@ export function OrderStatusBadge({ status }: { status: RecentOrder["status"] }) 
   return <Badge variant={tone}>{label}</Badge>;
 }
 
-export function DashboardView({ user, summary }: { user: DashboardUser; summary: DashboardSummary }) {
+export function DashboardView({
+  user,
+  summary,
+  funding,
+}: {
+  user: DashboardUser;
+  summary: DashboardSummary;
+  funding: FundingAvailability;
+}) {
   const name = firstName(user.displayName);
 
   return (
@@ -55,7 +64,7 @@ export function DashboardView({ user, summary }: { user: DashboardUser; summary:
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <WalletCard wallet={summary.wallet} className="lg:col-span-2" />
+        <WalletCard wallet={summary.wallet} funding={funding} className="lg:col-span-2" />
 
         <Card>
           <CardContent className="flex h-full flex-col gap-3">

@@ -4,10 +4,10 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 5: Wallet and ledger services. Code complete.**
-- The concurrency and balance-invariant tests pass on a **real multi-connection PostgreSQL 17**: embedded locally, no cost.
-- Verified on localhost with real money flows through the services and the `ledger:verify` audit.
-- Nothing is user-facing yet. Funding is wired to Paystack in Phase 6, and holds, settlements and reversals are driven by orders in Phase 8.
+**Phase 6: Paystack wallet funding. Code complete; not yet run against real Paystack.**
+- Built to Paystack's documented API and tested against a **simulated** gateway, including real HMAC-SHA512 webhook signatures.
+- Verified on localhost with a dummy test key: webhook signature checks, dedupe, the auth gates and the UI.
+- **No Paystack test keys have been provided,** so no real checkout has been completed. Until keys are set, "Fund wallet" shows "coming soon".
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -151,6 +151,57 @@ _Last updated: 2026-11-29_
 - **`GET /api/v1/wallet`:** the signed-in user's own balance and recent activity.
 - **Test infrastructure:** `embedded-postgres` dev dependency (PostgreSQL 17.12, pinned). `TEST_DATABASE_URL` (a Neon test branch) is used instead when set.
 
+### Phase 6
+- **Gateway abstraction** (`src/server/integrations/payments/`): `PaymentProvider` interface and Paystack adapter.
+  - Initialize and verify, with integer kobo.
+  - Timeouts and error classification.
+  - Timing-safe HMAC-SHA512 webhook signature check.
+  - Redaction of card, authorization and customer data.
+  - TEST/LIVE taken from the key.
+- **Funding service** (`src/server/services/payments/funding-service.ts`):
+  - **start:** verified email, ₦100–₦500,000 whole naira, active wallet, rate-limited.
+  - **confirm:** always re-verifies with Paystack and checks reference, amount and currency; it marks SUCCESSFUL and credits the wallet in one transaction; mismatches are never credited and are flagged for staff.
+  - **webhook:** authenticated, de-duplicated, retried on gateway outage.
+  - **reconcile:** credits pending payments whose webhook was lost and expires unpaid ones after 48 hours.
+  - The gateway is never called inside a database transaction.
+- **Gateway fees:** FluxPay's expense (migration 0005, `system:payment_fees`). The wallet gets the full amount, and clearing expects amount − fee.
+- **Endpoints:**
+  - `POST /api/v1/payments/funding`
+  - `POST /api/v1/payments/funding/:reference/confirm`
+  - `POST /api/v1/webhooks/paystack`
+- **UI:**
+  - an accessible Fund-wallet dialog (bottom sheet on mobile) with quick amounts and client-side validation;
+  - availability decided on the server (not configured, email unverified, wallet inactive);
+  - a `/wallet/funding/complete` page that confirms server-side and polls briefly while the payment is processing.
+- **Script:** `npm run payments:reconcile`.
+- **Docs:** API, environment variables (Paystack setup), testing.
+
+## Tests performed (Phase 6)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | ✅ pass |
+| `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **254 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| Payment race on real PostgreSQL 17 | ✅ 3 consecutive runs |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` | ✅ 26/26 pass |
+| Localhost | ✅ see below |
+| **Real Paystack sandbox** | ❌ **not run: no test keys** |
+
+The localhost run used the production server, local PostgreSQL 17 with migrations 0000–0005, and a locally generated dummy `sk_test_` key.
+
+Over HTTP:
+- a correctly signed webhook was accepted (foreign reference → IGNORED);
+- the replay returned DUPLICATE;
+- a tampered body and a missing signature returned 401;
+- the stored payload contained no authorization data;
+- funding without a session returned 401;
+- the completion page redirected to sign-in;
+- the key never appeared in the logs.
+
+The funding dialog was checked visually on desktop (light) and mobile (dark).
+
 ## Tests performed (Phase 5)
 
 | Check | Result |
@@ -288,6 +339,7 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 | Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
 | VTUAgent API documentation and sandbox credentials | Real catalogue data (Phase 7). Until then the public catalogue is empty |
+| **Paystack test keys** (`sk_test_…`, `pk_test_…`) and the webhook URL set in the Paystack dashboard | A real sandbox payment end to end (Phase 6 code is ready) |
 | Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
 
@@ -302,14 +354,13 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 6: Paystack.**
-- Initialize a funding payment and redirect the customer to Paystack.
-- Verify the payment with the Paystack API.
-- Webhook with HMAC-SHA512 signature check and dedupe.
-- Credit the wallet exactly once via `creditWalletFromPayment`, and record the gateway fee.
+**Phase 7: VTU supplier adapter.**
+- Provider-agnostic `VtuProvider` interface and contract tests.
+- Catalogue sync into `provider_products`.
+- Purchase, status query and balance.
 
-This needs **Paystack test keys** (`sk_test_…`, `pk_test_…`).
+This needs **VTUAgent's API documentation** and sandbox credentials. Endpoints will not be guessed.

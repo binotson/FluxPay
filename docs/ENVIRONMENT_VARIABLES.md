@@ -42,3 +42,11 @@ Changes from the original spec list:
 - Real values go in `.env.local` (git-ignored) or the hosting platform's secret store. Only `.env.example` is committed.
 - Use separate Firebase projects, Neon branches and Paystack modes for development, staging and production.
 - Never prefix a secret with `NEXT_PUBLIC_`. Those values are bundled into the browser.
+
+## Paystack setup (Phase 6)
+
+1. Put the **test** keys in `.env.local`: `PAYSTACK_SECRET_KEY=sk_test_…` and `PAYSTACK_PUBLIC_KEY=pk_test_…`. Live keys are refused outside `APP_ENV=production`.
+2. In the Paystack dashboard (Settings → API Keys & Webhooks), set the **Webhook URL** to `<APP_URL>/api/v1/webhooks/paystack`. Paystack must be able to reach it, so for local testing expose localhost with a tunnel.
+3. The callback URL is sent with each transaction (`<APP_URL>/wallet/funding/complete`). There's nothing to set in the dashboard for it.
+4. Payments are recorded with the key's mode (`TEST`/`LIVE`) and are never verified across modes.
+5. Run `npm run payments:reconcile` periodically (the Phase 8 worker will schedule it). It credits payments whose webhook was lost and expires unpaid ones after 48 hours.

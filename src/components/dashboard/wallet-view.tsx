@@ -5,15 +5,16 @@ import { EmptyState } from "@/components/ui/misc";
 import { formatDateTime, LEDGER_TYPE_LABELS, naira } from "@/lib/dashboard/format";
 import type { WalletOverview } from "@/lib/dashboard/types";
 import { cn } from "@/lib/utils";
+import type { FundingAvailability } from "./fund-wallet";
 import { WalletCard } from "./wallet-card";
 
-export function WalletView({ overview }: { overview: WalletOverview }) {
+export function WalletView({ overview, funding }: { overview: WalletOverview; funding: FundingAvailability }) {
   return (
     <>
       <PageHeader title="Wallet" description="Your balance and every movement of money in and out of it." />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <WalletCard wallet={overview.wallet} showWalletLink={false} className="lg:col-span-2" />
+        <WalletCard wallet={overview.wallet} funding={funding} showWalletLink={false} className="lg:col-span-2" />
         <Card>
           <CardContent className="flex h-full flex-col gap-3">
             <p className="flex items-center gap-2 text-sm font-medium">

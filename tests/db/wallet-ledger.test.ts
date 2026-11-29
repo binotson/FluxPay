@@ -68,6 +68,7 @@ describe("system chart of accounts", () => {
     );
     expect(rows).toEqual([
       { code: "system:cost_of_sales", type: "EXPENSE", b: "0" },
+      { code: "system:payment_fees", type: "EXPENSE", b: "0" },
       { code: "system:paystack_clearing", type: "ASSET", b: "0" },
       { code: "system:purchase_escrow", type: "LIABILITY", b: "0" },
       { code: "system:sales_revenue", type: "REVENUE", b: "0" },

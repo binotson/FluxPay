@@ -91,3 +91,34 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
   - 200 mixed operations across 6 users → balances match expectations, never negative, verifier clean.
 
   The suite passed 5 consecutive runs.
+
+## Phase 6 coverage (Paystack: **simulated** gateway, no real Paystack calls)
+
+- **Adapter** (21 tests, simulated HTTP shaped like Paystack's documented API):
+  - request shape, with integer kobo and Bearer secret;
+  - status mapping;
+  - error classification (404, 401, 400, 429, 5xx, network);
+  - malformed references never sent;
+  - float amounts rejected;
+  - card, authorization and customer data redacted;
+  - HMAC-SHA512 signature: valid, case-insensitive, missing, malformed, wrong key, tampered, trailing byte, unconfigured;
+  - dedupe key.
+- **Funding API** (17 tests, PGlite):
+  - auth and verified-email gate;
+  - strict amount validation;
+  - frozen wallet; gateway unconfigured or down;
+  - pending, then success with fee posting (wallet full amount, clearing net, fees expense);
+  - idempotent confirm;
+  - failed payments; amount and currency mismatch never credited;
+  - gateway unreachable; test/live mismatch;
+  - other users' payments hidden;
+  - webhook: bad signature stores nothing; the body amount is ignored in favour of verify; duplicates; other events; foreign references; retry after outage;
+  - reconciliation: credits paid, leaves recent, expires old unpaid;
+  - ledger clean.
+- **Concurrency** (real PostgreSQL): 8 payments, each hit by 3 webhooks + 3 redirects + 2 reconcilers at once → exactly 8 credits and 8 webhook rows. 3 consecutive runs.
+- **Funding dialog** (7 component tests):
+  - naira parsing and limits;
+  - unavailable reasons;
+  - kobo-string request and redirect to checkout;
+  - client-side validation and server error display.
+- **Not yet verified against real Paystack:** this needs `sk_test_…`/`pk_test_…` keys and a reachable webhook URL.

@@ -102,49 +102,72 @@ export async function creditWalletFromPayment(
   db: Database,
   input: { paymentTransactionId: string } & Actor,
 ): Promise<PostingResult> {
-  return inMoneyTransaction(db, async (tx) => {
-    const [payment] = await tx
-      .select()
-      .from(paymentTransactions)
-      .where(eq(paymentTransactions.id, input.paymentTransactionId))
-      .for("update");
-    if (!payment) throw new ApiError(404, "NOT_FOUND", "Payment not found.");
+  return inMoneyTransaction(db, (tx) => creditWalletFromPaymentTx(tx, input));
+}
 
-    const [existing] = await tx
-      .select({ id: ledgerTransactions.id })
-      .from(ledgerTransactions)
-      .where(and(eq(ledgerTransactions.paymentTransactionId, payment.id), eq(ledgerTransactions.type, "WALLET_FUNDING")));
-    if (existing) return { ledgerTransactionId: existing.id, alreadyPosted: true };
+/**
+ * Same as creditWalletFromPayment, inside the caller's transaction (so a
+ * payment can be marked verified and credited atomically).
+ *
+ * Gateway fees are FluxPay's expense: the wallet receives the full amount;
+ * the clearing account expects the amount less the fee.
+ */
+export async function creditWalletFromPaymentTx(
+  tx: DbTransaction,
+  input: { paymentTransactionId: string } & Actor,
+): Promise<PostingResult> {
+  const [payment] = await tx
+    .select()
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.id, input.paymentTransactionId))
+    .for("update");
+  if (!payment) throw new ApiError(404, "NOT_FOUND", "Payment not found.");
 
-    if (payment.status !== "SUCCESSFUL") {
-      throw new ApiError(409, "CONFLICT", "Only successful, verified payments can fund a wallet.");
-    }
+  const [existing] = await tx
+    .select({ id: ledgerTransactions.id })
+    .from(ledgerTransactions)
+    .where(and(eq(ledgerTransactions.paymentTransactionId, payment.id), eq(ledgerTransactions.type, "WALLET_FUNDING")));
+  if (existing) return { ledgerTransactionId: existing.id, alreadyPosted: true };
 
-    const [wallet] = await tx
-      .select({ userId: wallets.userId, status: wallets.status, currency: wallets.currency, ledgerAccountId: wallets.ledgerAccountId })
-      .from(wallets)
-      .where(eq(wallets.id, payment.walletId));
-    if (!wallet || wallet.userId !== payment.userId) throw new Error(`payment ${payment.id} points at another user's wallet`);
-    if (wallet.currency !== payment.currency) throw new Error(`payment ${payment.id} currency does not match its wallet`);
-    if (wallet.status === "CLOSED") throw new ApiError(409, "CONFLICT", "This wallet is closed; the payment needs manual handling.");
+  if (payment.status !== "SUCCESSFUL") {
+    throw new ApiError(409, "CONFLICT", "Only successful, verified payments can fund a wallet.");
+  }
 
-    const clearing = await getSystemAccountId(tx, "paystackClearing");
+  const [wallet] = await tx
+    .select({ userId: wallets.userId, status: wallets.status, currency: wallets.currency, ledgerAccountId: wallets.ledgerAccountId })
+    .from(wallets)
+    .where(eq(wallets.id, payment.walletId));
+  if (!wallet || wallet.userId !== payment.userId) throw new Error(`payment ${payment.id} points at another user's wallet`);
+  if (wallet.currency !== payment.currency) throw new Error(`payment ${payment.id} currency does not match its wallet`);
+  if (wallet.status === "CLOSED") throw new ApiError(409, "CONFLICT", "This wallet is closed; the payment needs manual handling.");
+
+  const amount = payment.amountKobo;
+  // A fee at or above the amount would be a gateway anomaly: keep it out of
+  // the posting (it is still stored on the payment) for staff to review.
+  const fee = payment.feeKobo !== null && payment.feeKobo > 0n && payment.feeKobo < amount ? payment.feeKobo : 0n;
+
+  const clearing = await getSystemAccountId(tx, "paystackClearing");
+  const lines: { accountId: string; direction: "DEBIT" | "CREDIT"; amountKobo: bigint }[] = [
     // Lock order: wallet first, then system accounts.
-    const id = await postLedgerTransaction(tx, {
-      reference: `FUND:${payment.reference}`,
-      type: "WALLET_FUNDING",
-      description: "Wallet funding",
-      currency: payment.currency,
-      paymentTransactionId: payment.id,
-      actorType: input.actorType,
-      actorUserId: input.actorUserId ?? null,
-      lines: [
-        { accountId: wallet.ledgerAccountId, direction: "CREDIT", amountKobo: payment.amountKobo },
-        { accountId: clearing, direction: "DEBIT", amountKobo: payment.amountKobo },
-      ],
-    });
-    return { ledgerTransactionId: id, alreadyPosted: false };
+    { accountId: wallet.ledgerAccountId, direction: "CREDIT", amountKobo: amount },
+    { accountId: clearing, direction: "DEBIT", amountKobo: amount - fee },
+  ];
+  if (fee > 0n) {
+    lines.push({ accountId: await getSystemAccountId(tx, "paymentFees"), direction: "DEBIT", amountKobo: fee });
+  }
+
+  const id = await postLedgerTransaction(tx, {
+    reference: `FUND:${payment.reference}`,
+    type: "WALLET_FUNDING",
+    description: "Wallet funding",
+    currency: payment.currency,
+    paymentTransactionId: payment.id,
+    actorType: input.actorType,
+    actorUserId: input.actorUserId ?? null,
+    metadata: payment.feeKobo !== null ? { feeKobo: payment.feeKobo.toString(), feeRecorded: fee > 0n } : null,
+    lines,
   });
+  return { ledgerTransactionId: id, alreadyPosted: false };
 }
 
 // ─── Purchase hold / settle / reverse ───────────────────────────────────────

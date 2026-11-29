@@ -36,6 +36,13 @@
       "when": 1795966550762,
       "tag": "0004_ledger_entry_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795968970038,
+      "tag": "0005_payment_fees_account",
+      "breakpoints": true
     }
   ]
 }

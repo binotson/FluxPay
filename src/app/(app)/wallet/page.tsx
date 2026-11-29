@@ -4,6 +4,7 @@ import { PageContainer } from "@/components/app-shell/page-header";
 import { WalletSkeleton } from "@/components/dashboard/skeletons";
 import { WalletView } from "@/components/dashboard/wallet-view";
 import { requireCurrentProfile } from "@/server/auth/current-user";
+import { fundingAvailability } from "@/server/services/payments/availability";
 import { deps } from "@/server/container";
 import { getWalletOverview } from "@/server/services/dashboard/dashboard-service";
 
@@ -21,6 +22,7 @@ export default function WalletPage() {
 
 async function WalletContent() {
   const profile = await requireCurrentProfile("/wallet");
-  const overview = await getWalletOverview(deps().db, profile.id);
-  return <WalletView overview={overview} />;
+  const d = deps();
+  const overview = await getWalletOverview(d.db, profile.id);
+  return <WalletView overview={overview} funding={fundingAvailability(d.payments, profile, overview.wallet)} />;
 }

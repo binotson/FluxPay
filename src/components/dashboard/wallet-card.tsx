@@ -1,9 +1,10 @@
-import { Plus, Wallet } from "lucide-react";
+import { Wallet } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { naira } from "@/lib/dashboard/format";
+import { FundWalletButton, type FundingAvailability } from "./fund-wallet";
 import type { WalletSummary } from "@/lib/dashboard/types";
 import { cn } from "@/lib/utils";
 
@@ -13,15 +14,18 @@ const WALLET_STATUS_NOTE: Record<Exclude<WalletSummary["status"], "ACTIVE">, str
 };
 
 /**
- * Wallet balance from the ledger. Funding opens with the Paystack
- * integration (Phase 6), so the button is shown but disabled until then.
+ * Wallet balance from the ledger, with the funding entry point. Whether
+ * funding is possible is decided on the server (gateway configured, email
+ * verified, wallet active) and explained when it is not.
  */
 export function WalletCard({
   wallet,
+  funding,
   showWalletLink = true,
   className,
 }: {
   wallet: WalletSummary | null;
+  funding: FundingAvailability;
   showWalletLink?: boolean;
   className?: string;
 }) {
@@ -53,19 +57,14 @@ export function WalletCard({
           <p className="text-sm text-warning">{WALLET_STATUS_NOTE[wallet.status]}</p>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled aria-describedby="fund-wallet-note">
-            <Plus aria-hidden /> Fund wallet
-          </Button>
+        <div className="flex flex-wrap items-start gap-3">
+          <FundWalletButton availability={funding} />
           {showWalletLink ? (
             <Button variant="secondary" asChild>
               <Link href="/wallet">View activity</Link>
             </Button>
           ) : null}
         </div>
-        <p id="fund-wallet-note" className="text-xs text-muted-foreground">
-          Wallet funding with card and bank transfer is coming soon.
-        </p>
       </CardContent>
     </Card>
   );
