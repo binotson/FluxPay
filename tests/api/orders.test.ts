@@ -170,7 +170,8 @@ describe("confirming a purchase", () => {
     expect(pt).toMatchObject({ status: "SUCCESSFUL", attemptNumber: 1 });
     expect(pt.requestReference).toMatch(/^FXPV\d{8}[A-Z0-9]{10}$/);
     const sent = vtu.purchases.find((p) => p.reference === pt.requestReference)!;
-    expect(sent).toMatchObject({ serviceType: "DATA", destination: "+2348031234567", amountKobo: 55_000n, product: { meta: { service: "mtn_data", code: "1GB" } } });
+    // The supplier is sent its own ₦500 package price, never our ₦550 retail price.
+    expect(sent).toMatchObject({ serviceType: "DATA", destination: "+2348031234567", amountKobo: 50_000n, product: { meta: { service: "mtn_data", code: "1GB" } } });
 
     // Same key again: same order, no second purchase or charge.
     const purchasesBefore = vtu.purchases.length;
@@ -183,6 +184,26 @@ describe("confirming a purchase", () => {
 
     const [note] = await db.select().from(notifications).where(eq(notifications.userId, c.userId));
     expect(note).toMatchObject({ title: "Purchase successful", channel: "IN_APP" });
+  });
+
+  it("stops an identical airtime top-up within 5 minutes (the supplier would refuse it), before any money moves", async () => {
+    const c = await customer({ fundKobo: 100_000n });
+    const body = { productSlug: "mtn-airtime", destination: "08031234567", amountKobo: "20000" };
+    const first = await quote(c.cookie, body);
+    expect((await confirm(c.cookie, first.json.data.id)).json.data.status).toBe("SUCCESSFUL");
+    const purchases = vtu.purchases.length;
+
+    const again = await quote(c.cookie, { ...body, destination: "0803 123 4567" }); // same number, other spelling
+    expect(again.status).toBe(409);
+    expect(again.json.error).toMatchObject({ code: "DUPLICATE_PURCHASE" });
+    expect(again.json.error?.message).toMatch(/5 minutes/);
+    expect(vtu.purchases.length).toBe(purchases);
+    expect(await walletBalance(db, c.userId)).toBe(80_000n);
+
+    // A different amount is fine, and so is the same one after the window.
+    expect((await quote(c.cookie, { ...body, amountKobo: "30000" })).status).toBe(201);
+    minutes(6);
+    expect((await quote(c.cookie, body)).status).toBe(201);
   });
 
   it("refuses when the wallet is short, and nothing moves", async () => {
@@ -338,7 +359,8 @@ describe("order history", () => {
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
       minutes(1);
-      const q = await quote(c.cookie, { productSlug: "mtn-airtime", destination: "08031234567", amountKobo: "10000" });
+      // Different amounts: identical top-ups within 5 minutes are refused (supplier rule).
+      const q = await quote(c.cookie, { productSlug: "mtn-airtime", destination: "08031234567", amountKobo: String(10_000 + i * 1_000) });
       await confirm(c.cookie, q.json.data.id);
       ids.push(q.json.data.id);
     }

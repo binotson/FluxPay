@@ -509,6 +509,9 @@ export function interpretPurchase(result: HttpResult, reference: string): Purcha
   const status = String(json.status ?? "").toLowerCase();
   const data = obj(json.data);
   const message = str(json.message)?.slice(0, 200) ?? null;
+  // Sandbox-verified: a reused reference answers 409 "Duplicate reference" with no data.
+  // The ORIGINAL purchase may have succeeded, so this says nothing about it: query.
+  if (http === 409 || (message && /duplicate/i.test(message))) return { status: "UNKNOWN", reason: "duplicate_reference" };
   const echoed = str(data.reference);
   if (echoed && echoed !== reference) return { status: "UNKNOWN", reason: "reference_mismatch" };
 

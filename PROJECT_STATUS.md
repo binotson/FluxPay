@@ -6,6 +6,7 @@ _Last updated: 2026-11-29_
 
 **Phase 9: AI assistant (text). Complete; verified against a real model (Google Gemini, free tier, development only).**
 - Model: `gemini-3.5-flash-lite` through Gemini's OpenAI-compatible endpoint (`AI_PROVIDER=openai_compatible`, `AI_PROVIDER_TIER=free`). **Free tier: test data only, never real customers.** Production needs `AI_PROVIDER_TIER=paid`.
+- **Paybeta sandbox is live (2026-11-29):** the real sandbox catalogue (250 products: 4 networks, 15 billers) is synced to Neon, and real sandbox purchases ran through FluxPay's order flow. See "Real Paybeta sandbox run" below and `docs/SUPPLIER_PAYBETA.md`.
 - **Neon and Firebase are now live in development:**
   - migrations 0000–0005 are applied to Neon (PostgreSQL 18.7);
   - real Firebase sign-up and sign-in were verified end to end on localhost.
@@ -291,7 +292,7 @@ _Last updated: 2026-11-29_
 | **Real Firebase** | ✅ see below |
 | **Real Paystack** (test mode) | ✅ funding from the UI redirected to `checkout.paystack.com` |
 | **Real AI model** (Gemini, free tier) | ✅ see "Real Gemini run" below |
-| Real Paybeta | ❌ no sandbox key |
+| **Real Paybeta sandbox** | ✅ see "Real Paybeta sandbox run" below |
 
 The real Firebase run used the production server on localhost, against Neon:
 - sign-up → `/verify-email`;
@@ -301,6 +302,27 @@ The real Firebase run used the production server on localhost, against Neon:
 - sign-out → protected pages redirect to `/login`.
 
 Test accounts `fluxpay-e2e-*@example.com` were deleted from Firebase afterwards; no other accounts existed. One test user row stays in Neon, because ledger records reference it and can't be deleted. Its one unpaid test payment will be abandoned by the reconciler after 48 hours.
+
+### Real Paybeta sandbox run (2026-11-29)
+
+**Read-only check** (`npm run vtu:sandbox-check`):
+- the sandbox account holds ₦1,000,000 of test funds;
+- all four catalogues are complete;
+- an unknown reference returns NOT_FOUND.
+
+**Purchases.** 17 orders went through FluxPay's real quote → confirm → worker flow on a local database, with a **simulated** wallet credit and the **real** sandbox:
+- **Successes:** airtime (₦150 and ₦500) and data (₦100 plan sold at ₦105) to `08011111111`. Each settled at Paybeta's actual charge (amount − 2.5% commission), and the sandbox balance fell by exactly that.
+- **Failures:** `08031234567` always fails in the sandbox (HTTP 400 "failed"). FluxPay kept the money in escrow, confirmed the failure by query, and refunded in full.
+- **Repeat confirms** never bought twice. The ledger verified after every run.
+
+**Found and fixed:**
+- **Wrong amount sent to the supplier.** For fixed-price products, FluxPay sent its retail price (e.g. 105 instead of 100); the existing test had asserted the wrong value. It now sends the supplier's package price, or the chosen amount for airtime and electricity.
+- **Paybeta refuses identical airtime** (same number and amount) for 5 minutes with HTTP 409. FluxPay now refuses such a quote up front with a clear message, instead of a purchase that waits about 10 minutes for a refund.
+- **A 409 duplicate response is now UNKNOWN** (confirm by query), never a plain failure.
+
+**Still open with Paybeta:** webhook payloads and secret (needs a public URL), test meters and smartcards, whether the 5-minute rule is the same in live, and the DStv Xtraview variants.
+
+**Not yet on sale:** products need a retail price before customers can buy them. That's an admin step (`/api/v1/admin/catalogue`; the admin UI is Phase 12), and **the markup is the owner's decision**.
 
 ### Real Gemini run (2026-11-29)
 
@@ -548,7 +570,8 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 |---|---|
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
 | **Paid AI provider** (Anthropic recommended) | Production use of the assistant; the free Gemini key is development-only |
-| **Paybeta sandbox key** (and API activation by Paybeta support) | Confirming the 10 open points in `docs/SUPPLIER_PAYBETA.md`, a real catalogue, real purchases (Phase 8) |
+| **Retail prices (markup) for sandbox products** | Showing products on the Buy page in development |
+| Answers from Paybeta support (see `docs/SUPPLIER_PAYBETA.md`, "Still open") | Webhooks, electricity and cable in the sandbox, and going live |
 | **Paystack test keys** (`sk_test_…`, `pk_test_…`) and the webhook URL set in the Paystack dashboard | A real sandbox payment end to end (Phase 6 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
 
@@ -574,5 +597,6 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 - The same assistant pipeline, using the existing `transcript` column and `channel: VOICE`.
 
 **Waiting on the owner:**
-- a Paybeta sandbox key;
+- retail prices (markup) for the products to sell;
+- the open questions for Paybeta support;
 - a paid AI provider key before launch.

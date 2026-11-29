@@ -47,20 +47,36 @@ Not used: gaming, education, bulk airtime, scheduled payments, and the Paybeta c
 - **Electricity tokens and vouchers are never logged or stored in webhook records.** In orders they are encrypted at rest (Phase 8).
 - **Airtime and electricity are stored with a 0% supplier discount.** Paybeta's commission is applied at purchase time and reported as `chargedAmount`, so FluxPay never prices from a discount it hasn't seen. Data and cable use the listed `price` as cost; it's conservative, because the commission lowers the actual charge.
 
-## Open questions (Paybeta's docs don't answer these)
+## Sandbox findings (2026-11-29)
 
-Settle these in the sandbox with `npm run vtu:sandbox-check`, which is read-only and never purchases. Confirm the rest with support@paybeta.ng before going live.
+Real sandbox purchases were run through FluxPay's own order flow on a local database, using Paybeta test money only. These answer most of the questions the docs leave open.
 
-1. **Failed and pending purchase responses.** What are the exact body and HTTP status? The docs give success examples only. *Current handling: conservative, as above.*
-2. **Duplicate `reference` on purchase.** Rejected, or does it return the original? *Current handling: FluxPay never re-sends a reference to purchase; it only queries.*
-3. **Reference format and length.** *Current handling: we send `[A-Za-z0-9_-]{8,50}`.*
-4. **Data bundle list.** It is documented as GET with a JSON body. *Current handling: we try `GET ?service=`, then fall back to `POST` with a body.*
-5. **Webhook secret.** Is it the same value as the API key? *Current handling: defaults to the API key; `VTU_WEBHOOK_SECRET` overrides it.*
-6. **Webhook payloads.** What do pending, failed and reversed events look like, and does a "reversed" status exist? What is the retry policy?
-7. **Electricity providers.** What is the full slug list? Some docs examples have no slug; those providers are skipped, with a sync warning.
-8. **`minimuVendAmount`.** What are its units? *Assumed: naira.*
-9. **Rate limits, timeouts and sandbox test numbers, meters and smartcards.**
-10. **Example amounts.** In the docs examples, the request `amount` differs from the response `amount` (airtime 200 → 2000, electricity 2000 → 1000). Is that just a docs inconsistency?
+| # | Question | Answer from the sandbox |
+|---|---|---|
+| 1 | Failed and pending responses | **Failed: HTTP 400**, `{"status":"failed","message":"Transaction failed","data":{reference, amount, chargedAmount, commission, transactionId, …}}`. A query then returns `code "02"`, `paymentStatus "Failed"`. FluxPay's handling is unchanged: a failure response is confirmed by query before any refund. No pending response was seen. |
+| 2 | Duplicate `reference` | **HTTP 409** `{"status":"failed","message":"Duplicate reference","data":null}`. Nothing is charged twice. The adapter now treats any 409 or "duplicate" as **UNKNOWN** (confirm by query), because the *original* may have succeeded. |
+| — | **Identical purchases (new finding)** | An airtime purchase with the same network, number and amount within **5 minutes** gets **HTTP 409** "Duplicate transaction. An identical purchase was made in the last 5 minutes." Identical **data** purchases were *not* blocked. FluxPay now refuses such an airtime quote up front (`409 DUPLICATE_PURCHASE`) with a clear message, before any money moves. |
+| 3 | Reference format | `FXPV…` references of 22 characters were accepted. |
+| 4 | Data bundle list | Works; 175 data plans synced. |
+| 8 | `minimuVendAmount` units | Not yet checked (needs a sandbox meter). |
+| 9 | Sandbox test numbers | **`08011111111` succeeds; `08031234567` always fails** (airtime and data). Test meters and smartcards are still unknown. |
+| 10 | Request vs response amount | **Consistent:** airtime 100 → 100.00, 150 → 150.00, 500 → 500.00. The docs examples were wrong. |
+| — | Commission | `chargedAmount` = amount − 2.5% (₦150 airtime → ₦146.25; ₦100 data → ₦97.50). FluxPay settles at the supplier's actual charge. |
+| — | Duplicate DStv codes | Some bouquets share a code with an "+ Xtraview" variant at a different price (e.g. `STARTERE36` ₦6,000 and ₦12,000). The sync keeps the first and skips the duplicate with a warning, so a wrong price is never charged. **Ask Paybeta how to buy the Xtraview variants.** |
+
+**Bug found and fixed:** for fixed-price products, FluxPay sent the supplier **our retail price** (e.g. 105 for a ₦100 plan). It now sends the supplier's own package price (the order's `faceValueKobo`), and for amount-based products (airtime, electricity) the amount the customer chose.
+
+## Still open (ask support@paybeta.ng before going live)
+
+5. **Webhook secret.** Is it the same value as the API key? *Current handling: `VTU_WEBHOOK_SECRET` is set; it falls back to the API key.* Webhooks can't reach localhost, so they will be verified after deployment.
+6. **Webhook payloads.** What do pending, failed and reversed events look like? What is the retry policy?
+7. **Electricity providers.** 13 electricity companies synced; check the list is complete.
+8. **`minimuVendAmount` units**, and **sandbox test meters and smartcards** (for electricity and cable validation).
+9. **Rate limits and timeouts.**
+11. **Is the 5-minute identical-purchase rule the same in live**, and does it apply to data, cable or electricity there?
+12. **Xtraview variants** of DStv bouquets (see above).
+
+The read-only check is still `npm run vtu:sandbox-check` (add `-- --smartcard … --meter …` once test numbers are known).
 
 ## Operations
 

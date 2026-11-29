@@ -65,7 +65,7 @@ The model's tools are `search_products`, `list_providers`, `get_wallet_balance`,
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/orders/quote` | signed in | `{ productSlug, destination, amountKobo?, meterType? }`. Verifies the smartcard or meter with the supplier. Holds the price for **5 minutes**. No money moves. Rate limit: 30/10 min |
+| POST | `/orders/quote` | signed in | `{ productSlug, destination, amountKobo?, meterType? }`. Verifies the smartcard or meter with the supplier. Holds the price for **5 minutes**. No money moves. `409 DUPLICATE_PURCHASE` for the same airtime (number and amount) bought in the last 5 minutes, which the supplier would refuse. Rate limit: 30/10 min |
 | POST | `/orders/:id/confirm` | signed in, **verified email**, header `Idempotency-Key` (16–100 chars, one per quote) | Holds the funds and buys. Repeating with the same key never buys twice. Errors: `INSUFFICIENT_FUNDS`, `QUOTE_EXPIRED`, `PRICE_CHANGED`, `PRODUCT_UNAVAILABLE`. Rate limit: 20/10 min |
 | GET | `/orders?cursor=&limit=` | signed in | Own purchases, newest first. Destinations are masked. Unconfirmed quotes are hidden |
 | GET | `/orders/:id` | signed in (own order) | Full destination. The electricity token is included once delivered; it is stored encrypted |

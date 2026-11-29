@@ -214,6 +214,8 @@ describe("purchase outcomes", () => {
     ["unknown status", { http: 200, json: { status: "queued" } }],
     ["successful on a non-2xx", { http: 400, json: { status: "successful" } }],
     ["someone else's reference", { http: 200, json: { ...success, data: { ...success.data, reference: "OTHER-REF-123" } } }],
+    // Exact sandbox response for a reused reference (2026-11-29): the original may have succeeded.
+    ["duplicate reference (409)", { http: 409, json: { status: "failed", message: "Duplicate reference", data: null } }],
   ])("UNKNOWN (re-query, never re-purchase) for: %s", (_label, result) => {
     expect(interpretPurchase(result as never, REF).status).toBe("UNKNOWN");
   });

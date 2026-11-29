@@ -57,6 +57,9 @@ function ymd(now: Date): string {
 }
 
 /** Customer-facing order reference, e.g. FXP-20261129-7K3QZ9. */
+/** Supplier rule: identical airtime purchases are refused for 5 minutes. */
+export const IDENTICAL_AIRTIME_WINDOW_MS = 5 * 60_000;
+
 export function newOrderReference(now: Date): string {
   return `FXP-${ymd(now)}-${randomCode(6)}`;
 }
@@ -235,12 +238,15 @@ export async function createQuote(d: OrderDeps, input: QuoteInput): Promise<Orde
   // Price.
   let amountKobo: bigint;
   let expectedCostKobo: bigint;
+  /** What the supplier is asked to deliver: its own package price, or the chosen amount. Never our retail price. */
+  let faceValueKobo: bigint;
   if (entry.pricing.price.type === "FIXED") {
     if (input.amountKobo !== undefined && input.amountKobo !== entry.pricing.price.priceKobo) {
       throw new ApiError(400, "VALIDATION_FAILED", "This product has a fixed price; do not send an amount.");
     }
     amountKobo = entry.pricing.price.priceKobo;
     expectedCostKobo = entry.pricing.price.costKobo;
+    faceValueKobo = entry.pricing.price.costKobo; // the supplier's listed package price
   } else {
     if (input.amountKobo === undefined) throw new ApiError(400, "VALIDATION_FAILED", "Choose an amount.");
     const check = priceAmount(entry.pricing.price, input.amountKobo);
@@ -250,6 +256,35 @@ export async function createQuote(d: OrderDeps, input: QuoteInput): Promise<Orde
     }
     amountKobo = check.priceKobo;
     expectedCostKobo = check.costKobo;
+    faceValueKobo = input.amountKobo;
+  }
+
+  // Paybeta refuses an identical airtime purchase (same network, number and amount)
+  // within 5 minutes: HTTP 409 "Duplicate transaction" (seen in its sandbox, 2026-11-29).
+  // Tell the customer now instead of submitting a purchase that will be refused.
+  if (product.serviceType === "AIRTIME") {
+    const since = new Date(d.now().getTime() - IDENTICAL_AIRTIME_WINDOW_MS);
+    const [recent] = await d.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.userId, input.userId),
+          eq(orders.serviceProductId, product.id),
+          eq(orders.destination, destination),
+          eq(orders.faceValueKobo, faceValueKobo),
+          inArray(orders.status, ["PROCESSING", "PENDING", "SUCCESSFUL", "RECONCILIATION_REQUIRED"]),
+          sql`${orders.confirmedAt} > ${since.toISOString()}`,
+        ),
+      )
+      .limit(1);
+    if (recent) {
+      throw new ApiError(
+        409,
+        "DUPLICATE_PURCHASE",
+        "You bought this same airtime a moment ago. The network blocks identical top-ups for 5 minutes: wait a few minutes or choose a different amount.",
+      );
+    }
   }
 
   // Verify the account with the supplier (outside any transaction).
@@ -314,7 +349,7 @@ export async function createQuote(d: OrderDeps, input: QuoteInput): Promise<Orde
           verifiedCustomerName: verifiedName,
           meterType,
           productSnapshot: snapshot,
-          faceValueKobo: amountKobo,
+          faceValueKobo,
           amountKobo,
           expectedCostKobo,
           currency: product.currency,
@@ -421,7 +456,8 @@ export async function confirmOrder(d: OrderDeps, input: ConfirmInput): Promise<O
       serviceType: attempt.order.serviceType,
       product: { code: snap.providerProductCode, meta: snap.supplierMeta },
       destination: attempt.order.destination,
-      amountKobo: attempt.order.amountKobo,
+      // The supplier's amount (face value), not what the customer paid us.
+      amountKobo: attempt.order.faceValueKobo,
       customerName: attempt.order.verifiedCustomerName ?? undefined,
       customerAddress: snap.customerAddress ?? undefined,
       meterType: attempt.order.meterType ?? undefined,
