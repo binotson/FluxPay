@@ -1,0 +1,145 @@
+import { z } from "zod";
+
+/**
+ * Server-side environment validation.
+ *
+ * - Values are validated lazily on first access (so `next build` doesn't
+ *   require production secrets) and eagerly at server start via
+ *   src/instrumentation.ts.
+ * - In APP_ENV=production every integration credential is required and
+ *   must be a LIVE credential; in other environments LIVE credentials are
+ *   rejected, so test and live configurations cannot be mixed up.
+ * - Never import this from client components.
+ */
+
+const appEnvs = ["development", "test", "staging", "production"] as const;
+export type AppEnv = (typeof appEnvs)[number];
+
+const optionalString = z
+  .string()
+  .trim()
+  .transform((v) => (v === "" ? undefined : v))
+  .optional();
+
+const postgresUrl = z
+  .string()
+  .trim()
+  .refine((v) => /^postgres(ql)?:\/\//.test(v), "must be a postgres:// connection string");
+
+export const serverEnvSchema = z
+  .object({
+    APP_ENV: z.enum(appEnvs).default("development"),
+    APP_URL: z.url({ protocol: /^https?$/ }),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+
+    DATABASE_URL: postgresUrl,
+    DATABASE_URL_UNPOOLED: postgresUrl.optional(),
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+
+    // Phase 2 — Firebase Admin (service account)
+    FIREBASE_PROJECT_ID: optionalString,
+    FIREBASE_CLIENT_EMAIL: optionalString,
+    FIREBASE_PRIVATE_KEY: optionalString,
+
+    // Phase 6 — Paystack (webhooks are verified with the secret key)
+    PAYSTACK_SECRET_KEY: optionalString,
+    PAYSTACK_PUBLIC_KEY: optionalString,
+
+    // Phase 7 — VTU supplier
+    VTU_PROVIDER_API_KEY: optionalString,
+    VTU_PROVIDER_BASE_URL: optionalString,
+
+    // Phase 9 — AI provider
+    AI_PROVIDER: optionalString,
+    AI_PROVIDER_API_KEY: optionalString,
+    AI_PROVIDER_MODEL: optionalString,
+    AI_PROVIDER_BASE_URL: optionalString,
+
+    // Secrets used by FluxPay itself
+    /** 32-byte base64 key for encrypting electricity tokens / MFA secrets. */
+    FIELD_ENCRYPTION_KEY: optionalString,
+    /** Secret used to hash IP addresses and tokens before storage. */
+    HASH_SECRET: optionalString,
+  })
+  .superRefine((env, ctx) => {
+    const isProd = env.APP_ENV === "production";
+    const require = (key: keyof typeof env, why: string) => {
+      if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: `required: ${why}` });
+    };
+
+    if (env.FIELD_ENCRYPTION_KEY && Buffer.from(env.FIELD_ENCRYPTION_KEY, "base64").length !== 32) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["FIELD_ENCRYPTION_KEY"],
+        message: "must be 32 bytes, base64-encoded",
+      });
+    }
+    if (env.HASH_SECRET && env.HASH_SECRET.length < 32) {
+      ctx.addIssue({ code: "custom", path: ["HASH_SECRET"], message: "must be at least 32 characters" });
+    }
+
+    const paystackKey = env.PAYSTACK_SECRET_KEY;
+    if (paystackKey) {
+      if (isProd && !paystackKey.startsWith("sk_live_")) {
+        ctx.addIssue({ code: "custom", path: ["PAYSTACK_SECRET_KEY"], message: "production requires a live key" });
+      }
+      if (!isProd && paystackKey.startsWith("sk_live_")) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["PAYSTACK_SECRET_KEY"],
+          message: "live keys are only allowed when APP_ENV=production",
+        });
+      }
+    }
+
+    if (isProd) {
+      if (!env.APP_URL.startsWith("https://")) {
+        ctx.addIssue({ code: "custom", path: ["APP_URL"], message: "production must use https" });
+      }
+      if (/localhost|127\.0\.0\.1/.test(env.APP_URL)) {
+        ctx.addIssue({ code: "custom", path: ["APP_URL"], message: "production must not use localhost" });
+      }
+      require("DATABASE_URL_UNPOOLED", "migrations");
+      require("FIREBASE_PROJECT_ID", "authentication");
+      require("FIREBASE_CLIENT_EMAIL", "authentication");
+      require("FIREBASE_PRIVATE_KEY", "authentication");
+      require("PAYSTACK_SECRET_KEY", "wallet funding");
+      require("PAYSTACK_PUBLIC_KEY", "wallet funding");
+      require("VTU_PROVIDER_API_KEY", "service fulfilment");
+      require("VTU_PROVIDER_BASE_URL", "service fulfilment");
+      require("FIELD_ENCRYPTION_KEY", "encrypting tokens");
+      require("HASH_SECRET", "hashing identifiers");
+    }
+  });
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export class EnvValidationError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(`Invalid environment configuration:\n  - ${issues.join("\n  - ")}`);
+    this.name = "EnvValidationError";
+  }
+}
+
+/** Parse an env object. Error messages contain variable names only — never values. */
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  const result = serverEnvSchema.safeParse(source);
+  if (!result.success) {
+    throw new EnvValidationError(
+      result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`),
+    );
+  }
+  return result.data;
+}
+
+let cached: ServerEnv | undefined;
+
+export function getEnv(): ServerEnv {
+  cached ??= parseServerEnv(process.env);
+  return cached;
+}
+
+/** Test-only: reset the memoised env. */
+export function resetEnvCacheForTests() {
+  cached = undefined;
+}

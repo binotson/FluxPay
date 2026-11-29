@@ -1,0 +1,41 @@
+# Environment Variables
+
+Validated by `src/server/config/env.ts` at server start. Invalid configuration:
+- is logged with **variable names only**, never values;
+- in production, makes the process exit.
+
+| Variable | Required | Phase | Notes |
+|---|---|---|---|
+| `APP_ENV` | yes | 1 | `development` \| `test` \| `staging` \| `production` |
+| `APP_URL` | yes | 1 | Public base URL. Production: https, not localhost |
+| `LOG_LEVEL` | no | 1 | default `info` |
+| `DATABASE_URL` | yes | 1 | Neon **pooled** connection string |
+| `DATABASE_URL_UNPOOLED` | prod | 1 | Neon direct connection, used for migrations |
+| `DATABASE_POOL_MAX` | no | 1 | default 10 |
+| `TEST_DATABASE_URL` | tests | 1 | Separate Neon **test** branch, for concurrency tests only |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | yes (client) | 2 | Public web config |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | yes (client) | 2 | |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | yes (client) | 2 | |
+| `FIREBASE_PROJECT_ID` | prod | 2 | Admin SDK |
+| `FIREBASE_CLIENT_EMAIL` | prod | 2 | Admin SDK |
+| `FIREBASE_PRIVATE_KEY` | prod | 2 | Keep `\n` escapes; **secret** |
+| `PAYSTACK_SECRET_KEY` | prod | 6 | `sk_test_` outside production, `sk_live_` in production (enforced). Also verifies webhook signatures. **Secret** |
+| `PAYSTACK_PUBLIC_KEY` | prod | 6 | |
+| `VTU_PROVIDER_API_KEY` | prod | 7 | **Secret** |
+| `VTU_PROVIDER_BASE_URL` | prod | 7 | |
+| `AI_PROVIDER` | Phase 9 | 9 | Adapter key |
+| `AI_PROVIDER_API_KEY` | Phase 9 | 9 | **Secret** |
+| `AI_PROVIDER_MODEL` | Phase 9 | 9 | |
+| `AI_PROVIDER_BASE_URL` | optional | 9 | |
+| `FIELD_ENCRYPTION_KEY` | prod | 1 | 32 bytes, base64. Encrypts electricity tokens and MFA secrets. **Secret** |
+| `HASH_SECRET` | prod | 1 | ≥ 32 chars. Hashes IPs and tokens before storage. **Secret** |
+
+Changes from the original spec list:
+- `PAYSTACK_WEBHOOK_SECRET` was removed, because Paystack signs webhooks with the secret key.
+- Speech keys (`SPEECH_TO_TEXT_API_KEY`, `TEXT_TO_SPEECH_API_KEY`) are added in Phase 10, and only if a paid speech provider is selected.
+
+## Rules
+
+- Real values go in `.env.local` (git-ignored) or the hosting platform's secret store. Only `.env.example` is committed.
+- Use separate Firebase projects, Neon branches and Paystack modes for development, staging and production.
+- Never prefix a secret with `NEXT_PUBLIC_`. Those values are bundled into the browser.
