@@ -11,12 +11,13 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    setupFiles: ["tests/setup/env.ts"],
-    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    // Component tests opt into jsdom with a `@vitest-environment jsdom` comment.
+    setupFiles: ["tests/setup/env.ts", "tests/setup/dom.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.{ts,tsx}"],
     exclude: ["tests/e2e/**", "node_modules/**"],
     // PGlite boots a WASM Postgres per suite; give it time.
     testTimeout: 30_000,
     hookTimeout: 60_000,
-    coverage: { provider: "v8", include: ["src/**/*.ts"], exclude: ["src/**/*.test.ts"] },
+    coverage: { provider: "v8", include: ["src/**/*.{ts,tsx}"], exclude: ["src/**/*.test.{ts,tsx}"] },
   },
 });

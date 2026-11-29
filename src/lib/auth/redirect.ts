@@ -3,7 +3,7 @@
  * allowed, which prevents open redirects (e.g. ?next=https://evil.example
  * or ?next=//evil.example).
  */
-export function safeNextPath(next: string | null | undefined, fallback = "/account"): string {
+export function safeNextPath(next: string | null | undefined, fallback = "/overview"): string {
   if (!next) return fallback;
   if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   if (/[\u0000-\u001f]/.test(next)) return fallback;

@@ -19,7 +19,7 @@ export function VerifyEmailPanel() {
     try {
       const profile = await refreshVerificationStatus();
       if (profile.emailVerified) {
-        router.replace("/account");
+        router.replace("/overview");
         router.refresh();
       } else {
         setMessage({ tone: "info", text: "We have not seen your confirmation yet. Open the link in the email first." });
@@ -54,7 +54,7 @@ export function VerifyEmailPanel() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold">Verify your email</h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-sm text-muted-foreground">
           We sent a verification link to your email address. You need a verified email before you can fund your
           wallet or make purchases.
         </p>
@@ -67,8 +67,8 @@ export function VerifyEmailPanel() {
         Resend verification email
       </Button>
       <p className="text-center text-sm">
-        <Link href="/account" className="text-violet hover:underline">
-          Continue to my account
+        <Link href="/overview" className="text-primary hover:underline">
+          Continue to FluxPay
         </Link>
       </p>
     </div>

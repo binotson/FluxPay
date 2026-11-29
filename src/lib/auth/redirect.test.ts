@@ -21,6 +21,6 @@ describe("safeNextPath", () => {
     null,
     undefined,
   ])("rejects %s", (input) => {
-    expect(safeNextPath(input as string | null | undefined)).toBe("/account");
+    expect(safeNextPath(input as string | null | undefined)).toBe("/overview");
   });
 });

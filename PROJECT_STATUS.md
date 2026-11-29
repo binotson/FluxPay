@@ -4,8 +4,10 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 2: Firebase authentication and user management. Code complete.**
-Verified with a fake identity provider, against real Postgres (PGlite), and on localhost. It has **not** been run against a real Firebase project, because no credentials have been provided (see Blockers).
+**Phase 3: Design system and dashboard shell. Code complete.**
+- Public pages are verified end-to-end on desktop and mobile Chromium, in light and dark mode.
+- Signed-in pages are verified with component tests, database tests and a visual check.
+- The signed-in flow has **not** been run end-to-end, because that needs Firebase credentials or the emulator (see Blockers).
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -66,6 +68,50 @@ Verified with a fake identity provider, against real Postgres (PGlite), and on l
   - `/account` (profile, sign out everywhere, deletion request);
   - an error boundary for signed-in pages.
 - `src/proxy.ts`: optimistic redirect to `/login?next=…` when no session cookie is present. Real checks always happen server-side.
+
+### Phase 3
+- **Design system:**
+  - shadcn/ui-compatible tokens (`components.json`, `src/components/ui/*`: button, card, badge, input/select/label, dropdown menu, skeleton, empty state, logo);
+  - Radix primitives, `cva`, `cn()`;
+  - full light and dark palettes;
+  - class-based dark mode with a pre-paint script (no flash);
+  - reduced-motion support and visible focus rings.
+- **Theme:** system/light/dark picker on every screen. It is stored per device; for signed-in users it is also saved to `user_preferences.theme` and applied when the shell loads.
+- **Signed-in app shell** (`src/app/(app)/layout.tsx`):
+  - sidebar on desktop, bottom tab bar on mobile, skip link;
+  - user menu (account, sign out) and theme toggle, streamed in.
+  - Navigation lists only screens that exist (Overview, Wallet, Account).
+- **`/overview` dashboard**, with real data only:
+  - wallet balance from the ledger;
+  - reward points;
+  - last 5 orders, with masked destinations and customer-facing statuses;
+  - email-verification prompt.
+- **`/wallet`:**
+  - balance;
+  - ledger activity (money in/out, running balance);
+  - explanation of the ledger.
+- **Real empty states** where there is no data.
+- **Not yet active, shown as "coming soon" (never faked):**
+  - wallet funding, which arrives with Paystack in Phase 6;
+  - the four service tiles;
+  - the assistant.
+- **Dashboard read service** (`src/server/services/dashboard/`). Every query is scoped to the session user.
+- **New landing page.** It describes only real or planned behaviour: no statistics, testimonials or partner names. The auth screens were restyled.
+- After sign-in, users now go to `/overview` instead of `/account`.
+- **Fixed:** the app shell's error handling swallowed Next.js's internal prerender signal. It now uses `unstable_rethrow`.
+
+## Tests performed (Phase 3)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | ✅ pass |
+| `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **144 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` (Playwright, production build) | ✅ **26/26 pass** (13 scenarios × desktop + mobile) |
+| Visual check | ✅ landing, auth, shell, dashboard and wallet, in light and dark, at 1366px and 390px |
+
+The new tests are listed in `docs/TESTING.md`.
 
 ## Tests performed (Phase 2)
 
@@ -136,25 +182,26 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 | Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Concurrency tests (PGlite is single-connection) |
 | Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
-| Java (JDK 11+) on the dev machine | Running the Firebase Auth emulator tests (`npm run test:emulator`) |
+| Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
 
 ## Known issues / notes
 
-- The home page is a placeholder. It is replaced in Phase 3 (design system).
 - Firebase emulator tests are skipped when the emulator is not running.
 - Docker is not installed on the development machine. The Dockerfile (Phase 14) will be verified in CI.
-- Playwright is not installed yet. It is added in Phase 3 when there is UI to test.
+- Playwright needs a one-time `npx playwright install chromium`.
+- The inline theme script will need a CSP hash when the Content-Security-Policy is added (Phase 13).
 - `reward_accounts.points_balance` is not yet trigger-maintained (Phase 11).
 - Reference data (service categories, networks, billers, admin roles/permissions) is not seeded yet. It arrives with the phases that use it, and catalogue data comes from the supplier API, never invented.
 
 ## Remaining phases
 
-3 Design system & dashboard · 4 Marketplace catalogue · 5 Wallet & ledger services · 6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+4 Marketplace catalogue · 5 Wallet & ledger services · 6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 3: Design system and dashboard.**
-- shadcn components and tokens;
-- the app shell and replacement of the scaffold home page;
-- the customer dashboard;
-- Playwright end-to-end tests.
+**Phase 4: Marketplace catalogue.**
+- Catalogue tables: service categories, networks, billers, products;
+- admin price overrides;
+- the catalogue read API.
+
+Real catalogue data needs the VTU supplier's API (Phase 7); no products will be invented.

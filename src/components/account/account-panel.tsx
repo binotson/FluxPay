@@ -6,7 +6,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { PageHeader } from "@/components/app-shell/page-header";
 import { Button, Field, FormAlert } from "@/components/forms/fields";
+import { useTheme } from "@/components/theme/theme-provider";
+import { THEME_LABELS } from "@/components/theme/theme-toggle";
+import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/input";
 import { api } from "@/lib/api/client";
 import { signOut } from "@/lib/auth/actions";
 import { firebaseErrorMessage } from "@/lib/auth/firebase-errors";
@@ -26,6 +31,7 @@ type Message = { tone: "error" | "success" | "info"; text: string } | null;
 
 export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
   const router = useRouter();
+  const { setTheme } = useTheme();
   const [profile, setProfile] = useState(initialProfile);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -63,6 +69,7 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
         },
       });
       setProfile(updated);
+      setTheme(updated.preferences.theme);
       reset(values);
       setMessage({ tone: "success", text: "Your changes have been saved." });
     } catch (err) {
@@ -106,22 +113,18 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Account</h1>
-          <p className="text-sm text-muted">{profile.email}</p>
-        </div>
-        <span className="rounded-full border border-border px-3 py-1 text-xs font-medium text-muted">
-          {profile.role.replace("_", " ").toLowerCase()}
-        </span>
-      </header>
+      <PageHeader
+        title="Account"
+        description={profile.email}
+        actions={<Badge variant="outline">{profile.role.replace("_", " ").toLowerCase()}</Badge>}
+      />
 
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}
 
       {!profile.emailVerified ? (
         <FormAlert tone="info">
           Your email is not verified yet. You need to verify it before funding your wallet.{" "}
-          <Link href="/verify-email" className="font-medium text-violet underline">
+          <Link href="/verify-email" className="font-medium text-primary underline">
             Verify now
           </Link>
         </FormAlert>
@@ -133,7 +136,7 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
         </FormAlert>
       ) : null}
 
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-semibold">Profile and preferences</h2>
         <form onSubmit={handleSubmit(onSave)} noValidate className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -141,25 +144,25 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
           </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Language
-            <select {...register("language")} className="h-11 rounded-lg border border-border bg-surface px-3 text-base">
+            <Select {...register("language")}>
               <option value="en">English</option>
               <option value="ha">Hausa</option>
-            </select>
+            </Select>
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Theme
-            <select {...register("theme")} className="h-11 rounded-lg border border-border bg-surface px-3 text-base">
-              <option value="system">Match my device</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
+            <Select {...register("theme")}>
+              <option value="system">{THEME_LABELS.system}</option>
+              <option value="light">{THEME_LABELS.light}</option>
+              <option value="dark">{THEME_LABELS.dark}</option>
+            </Select>
           </label>
           <label className="flex items-center gap-3 text-sm">
-            <input type="checkbox" {...register("voiceEnabled")} className="h-4 w-4 accent-violet" />
+            <input type="checkbox" {...register("voiceEnabled")} className="h-4 w-4 accent-primary" />
             Enable voice commands
           </label>
           <label className="flex items-center gap-3 text-sm">
-            <input type="checkbox" {...register("speakResponses")} className="h-4 w-4 accent-violet" />
+            <input type="checkbox" {...register("speakResponses")} className="h-4 w-4 accent-primary" />
             Read assistant replies aloud
           </label>
           <div className="sm:col-span-2">
@@ -170,15 +173,15 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
         </form>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 className="mb-1 text-lg font-semibold">Referral code</h2>
-        <p className="mb-3 text-sm text-muted">Share this code with friends when they sign up.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Share this code with friends when they sign up.</p>
         <code className="inline-block rounded-lg bg-background px-3 py-2 font-mono text-base tracking-wider">
           {profile.referralCode}
         </code>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-semibold">Security</h2>
         <div className="flex flex-wrap gap-3">
           <Button variant="secondary" onClick={() => onSignOut(false)} loading={busy === "signout"}>
@@ -187,15 +190,15 @@ export function AccountPanel({ initialProfile }: { initialProfile: Profile }) {
           <Button variant="secondary" onClick={() => onSignOut(true)} loading={busy === "signout-all"}>
             Sign out of all devices
           </Button>
-          <Link href="/forgot-password" className="inline-flex h-11 items-center px-2 text-sm text-violet hover:underline">
+          <Link href="/forgot-password" className="inline-flex h-11 items-center px-2 text-sm text-primary hover:underline">
             Change password
           </Link>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-danger/30 bg-surface p-5 sm:p-6">
+      <section className="rounded-2xl border border-destructive/30 bg-card p-5 sm:p-6">
         <h2 className="mb-1 text-lg font-semibold">Delete account</h2>
-        <p className="mb-4 text-sm text-muted">
+        <p className="mb-4 text-sm text-muted-foreground">
           We will close your account and remove your personal details. Records of payments and purchases are kept
           for as long as the law requires. Any wallet balance must be settled first.
         </p>

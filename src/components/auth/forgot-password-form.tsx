@@ -39,7 +39,7 @@ export function ForgotPasswordForm() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold">Reset your password</h1>
-        <p className="mt-1 text-sm text-muted">We will email you a link to choose a new password.</p>
+        <p className="mt-1 text-sm text-muted-foreground">We will email you a link to choose a new password.</p>
       </div>
       {sent ? (
         <FormAlert tone="success">
@@ -55,7 +55,7 @@ export function ForgotPasswordForm() {
         </form>
       )}
       <p className="text-center text-sm">
-        <Link href="/login" className="text-violet hover:underline">
+        <Link href="/login" className="text-primary hover:underline">
           Back to sign in
         </Link>
       </p>

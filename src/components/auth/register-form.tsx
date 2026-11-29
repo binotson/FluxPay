@@ -63,7 +63,7 @@ export function RegisterForm() {
     try {
       const code = getValues("referralCode");
       await signInWithGoogle(code ? code.toUpperCase() : undefined);
-      router.replace("/account");
+      router.replace("/overview");
       router.refresh();
     } catch (err) {
       setError(firebaseErrorMessage(err));
@@ -76,7 +76,7 @@ export function RegisterForm() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold">Create your account</h1>
-        <p className="mt-1 text-sm text-muted">Data, airtime, TV and electricity, all in one place.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Data, airtime, TV and electricity, all in one place.</p>
       </div>
 
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
@@ -111,14 +111,14 @@ export function RegisterForm() {
         </Button>
       </form>
 
-      <div className="flex items-center gap-3 text-xs text-muted">
+      <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
       </div>
       <GoogleButton onClick={onGoogle} loading={googleLoading} />
 
-      <p className="text-center text-sm text-muted">
+      <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-violet hover:underline">
+        <Link href="/login" className="font-medium text-primary hover:underline">
           Sign in
         </Link>
       </p>

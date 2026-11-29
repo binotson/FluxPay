@@ -67,7 +67,7 @@ export function LoginForm() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold">Welcome back</h1>
-        <p className="mt-1 text-sm text-muted">Sign in to your FluxPay account.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Sign in to your FluxPay account.</p>
       </div>
 
       {reason && REASONS[reason] ? <FormAlert tone="info">{REASONS[reason]}</FormAlert> : null}
@@ -83,7 +83,7 @@ export function LoginForm() {
           {...register("password")}
         />
         <div className="-mt-1 text-right text-sm">
-          <Link href="/forgot-password" className="text-violet hover:underline">
+          <Link href="/forgot-password" className="text-primary hover:underline">
             Forgot password?
           </Link>
         </div>
@@ -92,14 +92,14 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <div className="flex items-center gap-3 text-xs text-muted">
+      <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
       </div>
       <GoogleButton onClick={onGoogle} loading={googleLoading} />
 
-      <p className="text-center text-sm text-muted">
+      <p className="text-center text-sm text-muted-foreground">
         New to FluxPay?{" "}
-        <Link href="/register" className="font-medium text-violet hover:underline">
+        <Link href="/register" className="font-medium text-primary hover:underline">
           Create an account
         </Link>
       </p>
