@@ -7,7 +7,7 @@ _Last updated: 2026-11-29_
 **Phase 8: Orders, reconciliation, refunds and the buy UI. Code complete.**
 - The full purchase flow is tested with a **simulated** Paybeta, on PGlite and real PostgreSQL 17 (including concurrency).
 - The Paystack integration was exercised against the **real Paystack test API**, which found 2 behaviours now fixed.
-- A real Paystack test checkout cannot be automated (it has a Cloudflare bot check), so one test payment is waiting for a person to complete it.
+- **A real Paystack test payment has been completed end to end through FluxPay.** The owner paid the hosted checkout by hand, because Cloudflare blocks automation. FluxPay then verified it, credited the wallet once, and recorded the fee.
 - Real Paybeta purchases need a sandbox key.
 
 ### ⚠️ Security incident, 2026-11-29 (needs action by the owner)
@@ -272,7 +272,7 @@ Until the password is rotated, FluxPay is not run against Neon.
 | `npm run test:e2e` | ✅ **30/30** (now includes `/buy/data` and `/orders` protection) |
 | Build output | ✅ no `.env` files and no credentials in `.next` |
 | Real Paystack **test API** | ✅ see below |
-| Real Paystack **checkout payment** | ⏳ waiting for a person: Cloudflare bot check |
+| Real Paystack **checkout payment** | ✅ see below |
 | Real Paybeta sandbox | ❌ no sandbox key |
 | Neon | ⏸ not used: credentials not rotated yet |
 
@@ -281,6 +281,16 @@ The real Paystack test API calls:
 - verify returned `abandoned` for an unpaid transaction;
 - an unknown reference returned `NOT_FOUND` after the fix;
 - a ₦1,000 FluxPay funding payment was created through the real service on local PostgreSQL.
+
+The checkout payment, 2026-11-29: `FXP-FUND-20261129-NMC7F8FC99`, ₦1,000, test card, paid by the owner.
+- Before payment, it stayed PENDING (Paystack reported "abandoned").
+- After payment:
+  - status SUCCESSFUL, channel card, Paystack transaction id stored;
+  - wallet credited ₦1,000.00 exactly once;
+  - Paystack fee ₦15.00 posted to `system:payment_fees`;
+  - the stored payload is redacted (no card data).
+- A real-key-signed `charge.success` webhook was PROCESSED; its replay was a DUPLICATE; still 1 funding posting.
+- `verifyLedger` was clean throughout.
 
 Localhost, on local PostgreSQL 17 with migrations 0000–0005: `npm run worker -- --once` and `npm run ledger:verify` (`ok: true`) both ran cleanly. The buy and order screens were checked visually on desktop (light) and mobile (dark), and the electricity token now wraps only at hyphens.
 
@@ -496,6 +506,5 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 **Waiting on the owner:**
 - rotate the Neon password and the Paystack test key;
-- complete the prepared Paystack test checkout;
 - a Paybeta sandbox key;
 - Firebase project credentials.
