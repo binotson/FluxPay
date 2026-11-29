@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetEnvCacheForTests } from "@/server/config/env";
 import { readCookie, serializeClearedSessionCookie, serializeSessionCookie, sessionCookieName } from "./cookies";
@@ -22,7 +23,12 @@ describe("session cookies", () => {
       DATABASE_URL_UNPOOLED: "postgresql://u:p@h/db",
       FIREBASE_PROJECT_ID: "p",
       FIREBASE_CLIENT_EMAIL: "e@p.iam.gserviceaccount.com",
-      FIREBASE_PRIVATE_KEY: "k",
+      // A freshly generated TEST key (startup validates the key format).
+      FIREBASE_PRIVATE_KEY: generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+        privateKeyEncoding: { type: "pkcs8", format: "pem" },
+        publicKeyEncoding: { type: "spki", format: "pem" },
+      }).privateKey,
       PAYSTACK_SECRET_KEY: "sk_live_x",
       PAYSTACK_PUBLIC_KEY: "pk_live_x",
       VTU_PROVIDER_API_KEY: "k",

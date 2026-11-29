@@ -21,5 +21,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Protected customer and staff areas. Keep in sync with the (app) route group.
-  matcher: ["/account/:path*", "/overview/:path*", "/wallet/:path*", "/buy/:path*", "/orders/:path*", "/admin/:path*"],
+  matcher: ["/account/:path*", "/overview/:path*", "/wallet/:path*", "/buy/:path*", "/orders/:path*", "/assistant/:path*", "/admin/:path*"],
 };

@@ -47,6 +47,20 @@ How a payment is confirmed:
 
 `status` is one of `PENDING`, `SUCCESSFUL`, `FAILED`, `ABANDONED`, `REVERSED`. Paystack sends the customer back to `/wallet/funding/complete?reference=…`.
 
+## Assistant (Phase 9)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/assistant/messages` | signed in | `{ message (1–1000 chars), conversationId? }` → `{ conversationId, message, cards[] }`. Rate limits: 20 per 10 min per user and `AI_DAILY_MESSAGE_LIMIT` per day. 503 if no model is configured |
+| GET | `/assistant/conversations` | signed in | Own conversations |
+| GET | `/assistant/conversations/:id` | signed in (own) | User and assistant messages only |
+| POST | `/assistant/confirmations/:id/approve` | signed in, **verified email** | `{ token }` from the card. The **only** way an assistant purchase is paid: checks the user, the single-use token (stored hashed), the expiry, and the payload hash of the exact purchase shown; then `confirmOrder` with idempotency key `ai-confirm-<id>`. Repeat taps return the same order |
+| POST | `/assistant/confirmations/:id/decline` | signed in (own) | `{ token }`. Cancels the card and its quote |
+
+The model's tools are `search_products`, `list_providers`, `get_wallet_balance`, `prepare_purchase`, `get_recent_orders` and `get_order_status`.
+- No tool can pay, and no tool accepts a user id; the user comes from the session.
+- `prepare_purchase` creates a quote and a confirmation card. The model never receives the card's token.
+
 ## Orders (Phase 8)
 
 | Method | Path | Auth | Notes |

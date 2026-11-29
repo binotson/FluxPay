@@ -4,6 +4,9 @@ import type { IdentityProvider } from "@/server/auth/identity-provider";
 import { getEnv } from "@/server/config/env";
 import { getDb } from "@/server/db/client";
 import type { Database } from "@/server/db/types";
+import { AnthropicProvider } from "@/server/integrations/ai/anthropic";
+import type { LlmProvider } from "@/server/integrations/ai/llm-provider";
+import { OpenAiCompatibleProvider } from "@/server/integrations/ai/openai-compatible";
 import type { PaymentProvider } from "@/server/integrations/payments/payment-provider";
 import { PaystackProvider } from "@/server/integrations/payments/paystack";
 import { PaybetaProvider } from "@/server/integrations/vtu/paybeta";
@@ -18,7 +21,23 @@ export interface Deps {
   identity: IdentityProvider;
   payments: PaymentProvider;
   vtu: VtuProvider;
+  llm: LlmProvider;
   now: () => Date;
+}
+
+let llm: LlmProvider | undefined;
+function defaultLlm(): LlmProvider {
+  if (!llm) {
+    const env = getEnv();
+    llm =
+      env.AI_PROVIDER === "openai_compatible"
+        ? new OpenAiCompatibleProvider({ apiKey: env.AI_PROVIDER_API_KEY, baseUrl: env.AI_PROVIDER_BASE_URL, model: env.AI_PROVIDER_MODEL })
+        : new AnthropicProvider({
+            apiKey: env.AI_PROVIDER === "anthropic" ? env.AI_PROVIDER_API_KEY : undefined,
+            model: env.AI_PROVIDER_MODEL,
+          });
+  }
+  return llm;
 }
 
 let vtu: VtuProvider | undefined;
@@ -51,6 +70,9 @@ export function deps(): Deps {
     },
     get vtu() {
       return overrides.vtu ?? defaultVtu();
+    },
+    get llm() {
+      return overrides.llm ?? defaultLlm();
     },
     now: overrides.now ?? (() => new Date()),
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Receipt, ShoppingBag, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, MessageCircle, Receipt, ShoppingBag, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -11,13 +11,14 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-/** Only screens that exist are listed; the assistant joins in Phase 9. */
-export const NAV_ITEMS: readonly (NavItem & { match?: string })[] = [
-  { href: "/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/buy/data", label: "Buy", icon: ShoppingBag, match: "/buy" },
-  { href: "/orders", label: "Orders", icon: Receipt },
-  { href: "/wallet", label: "Wallet", icon: Wallet },
-  { href: "/account", label: "Account", icon: UserRound },
+/** Account is reached from the avatar menu on phones (five tabs fit). */
+export const NAV_ITEMS: readonly (NavItem & { match?: string; mobile?: boolean })[] = [
+  { href: "/overview", label: "Overview", icon: LayoutDashboard, mobile: true },
+  { href: "/buy/data", label: "Buy", icon: ShoppingBag, match: "/buy", mobile: true },
+  { href: "/assistant", label: "Assistant", icon: MessageCircle, mobile: true },
+  { href: "/orders", label: "Orders", icon: Receipt, mobile: true },
+  { href: "/wallet", label: "Wallet", icon: Wallet, mobile: true },
+  { href: "/account", label: "Account", icon: UserRound, mobile: false },
 ];
 
 export function isActivePath(pathname: string, href: string): boolean {
@@ -68,7 +69,7 @@ export function BottomNavList({ pathname, className }: { pathname: string; class
       )}
     >
       <ul className="mx-auto grid max-w-md grid-cols-5">
-        {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+        {NAV_ITEMS.filter((i) => i.mobile).map(({ href, label, icon: Icon, match }) => {
           const active = isActivePath(pathname, match ?? href);
           return (
             <li key={href}>

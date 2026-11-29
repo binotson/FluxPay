@@ -4,11 +4,12 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 8: Orders, reconciliation, refunds and the buy UI. Code complete.**
-- The full purchase flow is tested with a **simulated** Paybeta, on PGlite and real PostgreSQL 17 (including concurrency).
-- The Paystack integration was exercised against the **real Paystack test API**, which found 2 behaviours now fixed.
-- **A real Paystack test payment has been completed end to end through FluxPay.** The owner paid the hosted checkout by hand, because Cloudflare blocks automation. FluxPay then verified it, credited the wallet once, and recorded the fee.
-- Real Paybeta purchases need a sandbox key.
+**Phase 9: AI assistant (text). Code complete; not yet run against a real model.**
+- Tested with a **simulated** model.
+- **No AI provider key is configured,** so the assistant page shows "coming soon".
+- **Neon and Firebase are now live in development:**
+  - migrations 0000–0005 are applied to Neon (PostgreSQL 18.7);
+  - real Firebase sign-up and sign-in were verified end to end on localhost.
 
 ### ⚠️ Security incident, 2026-11-29 (needs action by the owner)
 
@@ -22,12 +23,10 @@ _Last updated: 2026-11-29_
 - GitHub may still serve the old commit by its hash until its own cleanup runs.
 - A guard test now fails if a credential is ever put in `.env.example`.
 
-**Still required:**
-- **Reset the Neon `neondb_owner` password.**
-- **Regenerate the Paystack test secret key.**
-- Optionally, ask GitHub Support to purge cached views of commit `fcc6263`.
+**Rotation:** the owner reported both credentials rotated on 2026-11-29, and `.env.local` changed. The new Neon password connects.
 
-Until the password is rotated, FluxPay is not run against Neon.
+**Optional:**
+- Optionally, ask GitHub Support to purge cached views of commit `fcc6263`.
 
 **Neon was not completely untouched:** the builds in this session, before the build-time prerender fix, each issued 2 read-only `SELECT`s to it. Nothing was written.
 
@@ -261,6 +260,49 @@ Until the password is rotated, FluxPay is not run against Neon.
   - The navigation is wrapped in Suspense, as dynamic routes require.
 - **Scripts read `.env.local`.** A guard test keeps credentials out of `.env.example`.
 
+### Phase 9
+- **AI adapters:**
+  - **Anthropic** (official `@anthropic-ai/sdk` 1.14): default `claude-opus-5-5` at effort `low`, cached frozen system prompt, strict tools, `fallbacks: "default"`, typed error mapping, cost estimate.
+  - **OpenAI-compatible:** for Gemini or Groq free tiers in development.
+  - **Production requires `AI_PROVIDER_TIER=paid`.**
+- **Assistant service:**
+  - a provider-neutral bounded loop (6 rounds);
+  - 6 tools; none can pay, and none takes a user id;
+  - `prepare_purchase` → quote plus a single-use confirmation card whose token never reaches the model;
+  - per-user rate limit and daily cap;
+  - `ai_usage` records tokens and cost;
+  - conversations are private.
+- **Paying:** only `POST /assistant/confirmations/:id/approve`, after the user's tap. It checks token, user, expiry and payload hash, then runs `confirmOrder` with a derived idempotency key.
+- **UI:** `/assistant` chat with confirmation cards (product, provider, number, verified name, price, live countdown, Pay/Cancel), and English and Hausa suggestions. The Assistant tab is in the navigation, and the dashboard links to it when configured.
+- **Found and fixed by running against the real services:**
+  - **Firebase sign-in failed for every user.** The service-account key in `.env.local` had been pasted with the JSON's `: "` … `",`. The owner's `.env.local` was corrected, and startup now validates the key format and names the variable without echoing it.
+  - **The readiness probe reported the database down** whenever Neon resumed from idle (the probe gave up at 3 s; the first connect took about 5.6 s). The timeout is now 10 s.
+- **Generated locally into `.env.local`:** `HASH_SECRET` and `FIELD_ENCRYPTION_KEY` were empty.
+
+## Tests performed (Phase 9)
+
+| Check | Result |
+|---|---|
+| `npm run lint` · `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **382 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| Assistant tap race on real PostgreSQL 17 | ✅ 3 consecutive runs |
+| `npm run build` | ✅ pass; 0 database queries during the build |
+| `npm run test:e2e` | ✅ 32/32 (now includes `/assistant` protection) |
+| **Neon** | ✅ migrations applied; `ledger:verify` ok |
+| **Real Firebase** | ✅ see below |
+| **Real Paystack** (test mode) | ✅ funding from the UI redirected to `checkout.paystack.com` |
+| Real AI model | ❌ no provider key |
+| Real Paybeta | ❌ no sandbox key |
+
+The real Firebase run used the production server on localhost, against Neon:
+- sign-up → `/verify-email`;
+- verified (marked through the Admin SDK for the test account) → `/overview` showing ₦0.00 from Neon;
+- sign-in on desktop (light) and mobile (dark);
+- the wallet, buy (empty: no supplier), assistant (coming soon: no key) and overview pages loaded in **1.1–2.5 s**, mostly the round trip to Neon in us-east-2;
+- sign-out → protected pages redirect to `/login`.
+
+Test accounts `fluxpay-e2e-*@example.com` were deleted from Firebase afterwards; no other accounts existed. One test user row stays in Neon, because ledger records reference it and can't be deleted. Its one unpaid test payment will be abandoned by the reconciler after 48 hours.
+
 ## Tests performed (Phase 8)
 
 | Check | Result |
@@ -477,11 +519,10 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 | Blocker | Needed for |
 |---|---|
-| Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
+| **AI provider key**: Anthropic (paid, recommended) or a free Gemini/Groq key for development | Running the assistant against a real model |
 | **Paybeta sandbox key** (and API activation by Paybeta support) | Confirming the 10 open points in `docs/SUPPLIER_PAYBETA.md`, a real catalogue, real purchases (Phase 8) |
 | **Paystack test keys** (`sk_test_…`, `pk_test_…`) and the webhook URL set in the Paystack dashboard | A real sandbox payment end to end (Phase 6 code is ready) |
-| Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
 
 ## Known issues / notes
@@ -495,16 +536,15 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 9: AI assistant (text).**
-- A provider adapter (free tier for development, no real customer data).
-- Tools that call the same services as the API: catalogue lookup, quote, and confirm with a single-use confirmation token bound to quote, user and action.
-- Authorization, confirmation and replay tests.
+**Phase 10: Voice.**
+- Browser speech-to-text with a typed fallback, in English and Hausa (quality to be measured).
+- Optional read-aloud replies.
+- The same assistant pipeline, using the existing `transcript` column and `channel: VOICE`.
 
 **Waiting on the owner:**
-- rotate the Neon password and the Paystack test key;
-- a Paybeta sandbox key;
-- Firebase project credentials.
+- an AI provider key;
+- a Paybeta sandbox key.

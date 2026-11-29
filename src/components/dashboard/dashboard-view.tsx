@@ -42,12 +42,14 @@ export function DashboardView({
   summary,
   funding,
   availableServices = [],
+  assistantAvailable = false,
 }: {
   user: DashboardUser;
   summary: DashboardSummary;
   funding: FundingAvailability;
   /** Services with at least one product on sale. */
   availableServices?: ServiceType[];
+  assistantAvailable?: boolean;
 }) {
   const name = firstName(user.displayName);
 
@@ -170,7 +172,7 @@ export function DashboardView({
             <CardTitle className="flex items-center gap-2">
               <MessageCircle className="size-4" aria-hidden /> FluxPay assistant
             </CardTitle>
-            <CardDescription>Coming soon</CardDescription>
+            <CardDescription>{assistantAvailable ? "English or Hausa" : "Coming soon"}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
             <p>
@@ -178,6 +180,11 @@ export function DashboardView({
               in English or Hausa.
             </p>
             <p>You&apos;ll always see the price and confirm before any money moves.</p>
+            {assistantAvailable ? (
+              <Link href="/assistant" className="font-medium text-primary underline">
+                Open the assistant
+              </Link>
+            ) : null}
           </CardContent>
         </Card>
       </div>

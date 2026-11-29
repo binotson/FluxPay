@@ -48,7 +48,8 @@ export function getDb(): Database {
 }
 
 /** Lightweight readiness probe. */
-export async function pingDatabase(timeoutMs = 3_000): Promise<{ ok: boolean; latencyMs: number }> {
+/** 10 s: serverless Postgres (Neon) can take several seconds to resume from idle. */
+export async function pingDatabase(timeoutMs = 10_000): Promise<{ ok: boolean; latencyMs: number }> {
   const started = Date.now();
   try {
     await Promise.race([

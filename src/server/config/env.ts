@@ -1,3 +1,4 @@
+import { createPrivateKey } from "node:crypto";
 import { z } from "zod";
 
 /**
@@ -60,10 +61,20 @@ export const serverEnvSchema = z
     VTU_WEBHOOK_SECRET: optionalString,
 
     // Phase 9 — AI provider
-    AI_PROVIDER: optionalString,
+    /** "anthropic" (Claude, official SDK) or "openai_compatible" (e.g. Gemini / Groq free tiers). */
+    AI_PROVIDER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["anthropic", "openai_compatible"]).optional()),
     AI_PROVIDER_API_KEY: optionalString,
+    /** Defaults: anthropic → claude-opus-5-5. Required for openai_compatible. */
     AI_PROVIDER_MODEL: optionalString,
+    /** Required for openai_compatible, e.g. https://generativelanguage.googleapis.com/v1beta/openai */
     AI_PROVIDER_BASE_URL: optionalString,
+    /**
+     * "free" tiers may use prompts for training: development only, never real
+     * customer data. Production requires "paid".
+     */
+    AI_PROVIDER_TIER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["free", "paid"]).default("free")),
+    /** Assistant messages per user per 24 hours (cost control). */
+    AI_DAILY_MESSAGE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(100),
 
     // Secrets used by FluxPay itself
     /** 32-byte base64 key for encrypting electricity tokens / MFA secrets. */
@@ -122,6 +133,42 @@ export const serverEnvSchema = z
       if (isProd && host !== "" && !live) {
         ctx.addIssue({ code: "custom", path: ["VTU_PROVIDER_BASE_URL"], message: "production requires the live supplier API" });
       }
+    }
+
+    if (env.FIREBASE_PRIVATE_KEY) {
+      // Catches keys pasted with JSON punctuation (e.g. `: "-----BEGIN…",`), which
+      // otherwise only surface later as every sign-in failing.
+      const pem = env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n").trim();
+      let valid = pem.startsWith("-----BEGIN PRIVATE KEY-----") && pem.endsWith("-----END PRIVATE KEY-----");
+      if (valid) {
+        try {
+          createPrivateKey(pem);
+        } catch {
+          valid = false;
+        }
+      }
+      if (!valid) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["FIREBASE_PRIVATE_KEY"],
+          message: "must be the service account's private_key value only: from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY----- (keep the \\n escapes, no JSON quotes or commas)",
+        });
+      }
+    }
+
+    if (env.AI_PROVIDER === "openai_compatible" && env.AI_PROVIDER_API_KEY) {
+      if (!env.AI_PROVIDER_BASE_URL) ctx.addIssue({ code: "custom", path: ["AI_PROVIDER_BASE_URL"], message: "required for openai_compatible" });
+      if (!env.AI_PROVIDER_MODEL) ctx.addIssue({ code: "custom", path: ["AI_PROVIDER_MODEL"], message: "required for openai_compatible" });
+    }
+    if (env.AI_PROVIDER_BASE_URL && !env.AI_PROVIDER_BASE_URL.startsWith("https://")) {
+      ctx.addIssue({ code: "custom", path: ["AI_PROVIDER_BASE_URL"], message: "must use https" });
+    }
+    if (isProd && env.AI_PROVIDER && env.AI_PROVIDER_TIER !== "paid") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AI_PROVIDER_TIER"],
+        message: "production requires a paid AI tier (free tiers must never receive customer data)",
+      });
     }
 
     if (isProd) {

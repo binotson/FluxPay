@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { EnvValidationError, parseServerEnv } from "./env";
 
@@ -45,6 +46,39 @@ describe("parseServerEnv", () => {
       ]) {
         expect(msg).toContain(key);
       }
+    }
+  });
+
+  it("rejects a Firebase private key pasted with JSON punctuation, without echoing it", () => {
+    // A freshly generated TEST key, in the one-line "\n"-escaped form used in .env files.
+    const { privateKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" },
+    });
+    const escaped = privateKey.trim().replace(/\n/g, "\\n");
+    expect(parseServerEnv({ ...base, FIREBASE_PRIVATE_KEY: escaped }).FIREBASE_PRIVATE_KEY).toBe(escaped);
+    // As pasted from the JSON file, a stray quote, garbage, and a corrupted body.
+    for (const bad of [`: "${escaped}\\n",`, `"${escaped}`, "not a key", escaped.replace("MII", "XXX")]) {
+      try {
+        parseServerEnv({ ...base, FIREBASE_PRIVATE_KEY: bad });
+        expect.unreachable();
+      } catch (err) {
+        expect((err as Error).message).toMatch(/FIREBASE_PRIVATE_KEY: must be the service account's private_key/);
+        expect((err as Error).message).not.toContain("MII");
+      }
+    }
+  });
+
+  it("keeps free AI tiers out of production and validates provider settings", () => {
+    expect(parseServerEnv({ ...base, AI_PROVIDER: "anthropic", AI_PROVIDER_API_KEY: "k" }).AI_PROVIDER_TIER).toBe("free");
+    expect(() => parseServerEnv({ ...base, AI_PROVIDER: "openai_compatible", AI_PROVIDER_API_KEY: "k" })).toThrow(/AI_PROVIDER_BASE_URL[\s\S]*AI_PROVIDER_MODEL/);
+    expect(() => parseServerEnv({ ...base, AI_PROVIDER: "gpt" })).toThrow(EnvValidationError);
+    const prod = { ...base, APP_ENV: "production", APP_URL: "https://x.example", AI_PROVIDER: "anthropic", AI_PROVIDER_API_KEY: "k" };
+    try {
+      parseServerEnv(prod);
+    } catch (err) {
+      expect((err as Error).message).toMatch(/AI_PROVIDER_TIER: production requires a paid AI tier/);
     }
   });
 

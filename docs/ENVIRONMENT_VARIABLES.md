@@ -18,7 +18,7 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | yes (client) | 2 | |
 | `FIREBASE_PROJECT_ID` | prod | 2 | Admin SDK |
 | `FIREBASE_CLIENT_EMAIL` | prod | 2 | Admin SDK |
-| `FIREBASE_PRIVATE_KEY` | prod | 2 | Keep `\n` escapes; **secret** |
+| `FIREBASE_PRIVATE_KEY` | prod | 2 | Only the `private_key` value: from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`, keeping the `\n` escapes, wrapped in double quotes in `.env.local`. **Do not** copy the JSON's `: "` or `",`. Validated at startup. **Secret** |
 | `SESSION_MAX_AGE_DAYS` | no | 2 | Session cookie lifetime, 1–14 days. Default 5 |
 | `FIREBASE_AUTH_EMULATOR_HOST` | dev/test only | 2 | e.g. `127.0.0.1:9099`. The server uses the local Auth emulator. **Rejected in production** |
 | `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` | dev only | 2 | The browser client connects to the Auth emulator. Never set it in production builds |
@@ -28,10 +28,12 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `VTU_PROVIDER_API_KEY` | prod | 7 | Paybeta key, sent as `P-API-KEY`. **Secret** |
 | `VTU_PROVIDER_BASE_URL` | prod | 7 | `https://api.sandbox.paybeta.ng`. The live `https://api.paybeta.ng` is allowed only in production, and production requires it |
 | `VTU_WEBHOOK_SECRET` | no | 7 | Webhook HMAC secret if it differs from the API key. **Secret** |
-| `AI_PROVIDER` | Phase 9 | 9 | Adapter key |
-| `AI_PROVIDER_API_KEY` | Phase 9 | 9 | **Secret** |
-| `AI_PROVIDER_MODEL` | Phase 9 | 9 | |
-| `AI_PROVIDER_BASE_URL` | optional | 9 | |
+| `AI_PROVIDER` | for the assistant | 9 | `anthropic` (Claude, official SDK) or `openai_compatible` (e.g. Gemini or Groq free tiers) |
+| `AI_PROVIDER_API_KEY` | for the assistant | 9 | **Secret** |
+| `AI_PROVIDER_MODEL` | openai_compatible | 9 | Anthropic default: `claude-opus-5-5` |
+| `AI_PROVIDER_BASE_URL` | openai_compatible | 9 | e.g. `https://generativelanguage.googleapis.com/v1beta/openai`; https only |
+| `AI_PROVIDER_TIER` | no | 9 | `free` (development only; never real customer data) or `paid`. **Production requires `paid`** |
+| `AI_DAILY_MESSAGE_LIMIT` | no | 9 | Assistant messages per user per 24 hours. Default 100 |
 | `FIELD_ENCRYPTION_KEY` | prod (and for electricity in dev) | 1 | 32 bytes, base64. Encrypts electricity tokens (AES-256-GCM, bound to the order) and MFA secrets. Electricity purchases are refused without it. **Secret** |
 | `HASH_SECRET` | prod | 1 | ≥ 32 chars. Hashes IPs and tokens before storage. **Secret** |
 

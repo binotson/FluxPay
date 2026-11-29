@@ -172,3 +172,33 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
   - a new unpaid transaction reports `abandoned` → kept `PENDING` for 30 minutes.
 
   The hosted checkout is protected by a Cloudflare bot check, so completing a payment needs a person.
+
+## Phase 9 coverage
+
+- **Assistant** (19 tests, PGlite, **simulated** model and supplier):
+  - no paying tool and no user-id fields;
+  - frozen system prompt without PII;
+  - replies stored, with usage and cost;
+  - earlier turns sent as text only;
+  - conversation privacy;
+  - unconfigured → 503;
+  - model errors and refusals degrade gracefully;
+  - runaway loop capped at 6 rounds;
+  - rate limit;
+  - input validation;
+  - `prepare_purchase` creates a quote and a card, the token never reaches the model, nothing is charged;
+  - tool input with an extra `userId` is rejected;
+  - **only the user's tap pays:** once; replays return the same order; wrong token, other user and unverified email are refused; expiry; tampered order; cancel; insufficient funds then retry;
+  - ledger consistent.
+- **Adapters** (11 tests, simulated HTTP):
+  - the Anthropic adapter runs the **real SDK** with a mocked `fetch`: exact request (bearer auth, API version `2026-10-21`, fallback beta, `fallbacks: "default"`, effort `low`, cached system, strict tools, no `thinking` or `tool_choice`, turn replay, tool results in one message);
+  - parsing of text, tool use and refusal; usage and cost;
+  - model-gated parameters;
+  - error mapping for 401, 400, 429 and 529;
+  - the OpenAI-compatible request shape, parsing and errors.
+- **Concurrency** (real PostgreSQL): 8 simultaneous taps on one card → 1 purchase. 3 consecutive runs.
+- **Chat UI** (3 component tests): the card pays only on tap, with the card's token; Pay is disabled when expired or the email is unverified; suggestions.
+- **Environment:** the AI tier guard; a Firebase private key pasted with JSON punctuation is rejected without being echoed.
+- **Real services, run on localhost:**
+  - production build, **Neon**, **real Firebase sign-up and sign-in**, and Paystack test-mode checkout redirect;
+  - desktop and mobile flows: register, verify, overview, wallet, buy, assistant, sign out.

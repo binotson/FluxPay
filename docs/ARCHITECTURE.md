@@ -77,3 +77,14 @@ docs/                     documentation
    - every 10 minutes, reconciles wallet-funding payments;
    - every 6 hours, syncs the catalogue (advisory lock).
 5. **Two rules hold throughout:** a purchase is never re-sent, and money is never returned on a guess. Supplier "not found" counts as failure only 10 minutes after submission.
+
+## Assistant (Phase 9)
+
+- **`LlmProvider` adapters** (`src/server/integrations/ai/`):
+  - **Anthropic**, via the official SDK. Default `claude-opus-5-5` at effort `low`. The frozen system prompt has a cache breakpoint (the tools are cached with it), tool schemas are strict, and server-side refusal fallback is `"default"`.
+  - **OpenAI-compatible**, for free development tiers.
+- **One provider-neutral agent loop** (`src/server/services/assistant/`):
+  - at most 6 tool rounds per reply;
+  - earlier turns are sent as text only, and inside a turn the provider's content is replayed unchanged (Anthropic thinking blocks are conversation-bound);
+  - token usage and estimated cost go to `ai_usage`.
+- **Money boundary:** the model prepares; only the user's tap pays. The tap goes through `ai_action_confirmations`: single-use, hashed token, bound to the user and the payload hash, with the same expiry as the quote. Payment then runs through `confirmOrder` with a derived idempotency key.

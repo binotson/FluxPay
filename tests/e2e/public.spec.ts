@@ -76,7 +76,7 @@ test.describe("theme", () => {
 });
 
 test.describe("route protection", () => {
-  for (const path of ["/overview", "/wallet", "/account", "/buy/data", "/orders"]) {
+  for (const path of ["/overview", "/wallet", "/account", "/buy/data", "/orders", "/assistant"]) {
     test(`${path} requires sign-in`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(`/login?next=${encodeURIComponent(path)}`);

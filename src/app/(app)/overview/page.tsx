@@ -35,6 +35,7 @@ async function OverviewContent() {
       summary={summary}
       funding={fundingAvailability(d.payments, profile, summary.wallet)}
       availableServices={categories.filter((c) => c.productCount > 0).map((c) => c.code)}
+      assistantAvailable={d.llm.configured}
     />
   );
 }
