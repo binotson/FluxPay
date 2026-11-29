@@ -100,3 +100,13 @@ export function clientIpHash(request: Request): string | null {
   return ip ? hmacHex(ip, "ip") : null;
 }
 
+
+/** Who did it, for admin audit logs. The IP is stored only as an HMAC. */
+export function staffActor(request: Request, auth: AuthContext) {
+  return {
+    userId: auth.user.id,
+    role: auth.user.role,
+    ipHash: clientIpHash(request),
+    userAgent: request.headers.get("user-agent"),
+  };
+}

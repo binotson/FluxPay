@@ -97,3 +97,16 @@ An order row covers the whole lifecycle, starting from the quote (`QUOTED`, `AWA
 - Migrations are applied explicitly with `npm run db:migrate`, never on app start.
 - Before migrating production, create a Neon branch as a restore point. Production requires `-- --confirm-production`.
 - Destructive changes (drops, type narrowing) need a separate expand → migrate data → contract sequence.
+
+## Seed data
+
+Migration `0002_seed_service_categories` inserts only FluxPay's own four service categories (DATA, AIRTIME, CABLE_TV, ELECTRICITY). It is idempotent.
+
+Networks, billers and products are **not** seeded. They come from the supplier catalogue sync (Phase 7) and are curated by staff through the admin catalogue API.
+
+## Catalogue pricing
+
+- `service_products.pricing_mode` decides the retail price: `COST_PLUS_BPS`, `FIXED_PRICE` or `FACE_VALUE`.
+- Prices are computed when the catalogue is read, against the best available supplier offer (`provider_products`). The best offer comes from an active supplier in the deployment's environment, preferred supplier first, then the cheapest.
+- A product whose fixed price falls below the current cost is automatically hidden.
+- See `src/server/services/catalogue/pricing.ts` and docs/API.md.

@@ -1,0 +1,93 @@
+# API reference (`/api/v1`)
+
+Every response uses one envelope:
+
+```json
+{ "ok": true,  "data": … }
+{ "ok": false, "error": { "code": "…", "message": "…", "details": … } }
+```
+
+- Money is **kobo as a decimal string** (`"105000"` = ₦1,050.00). Never send amounts as JSON numbers.
+- Every response carries `x-request-id` and `cache-control: no-store`.
+- Cookie-authenticated writes must come from the app's own origin (CSRF check).
+- Request bodies are strict: unknown fields are rejected with `400 VALIDATION_FAILED`. Query strings are strict too, and a repeated parameter is also rejected.
+
+## Health
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/health` | none | Liveness, no database |
+| GET | `/health/ready` | none | Database ping. 503 when unreachable |
+
+## Authentication and account (Phase 2)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/auth/session` | none | `{ idToken, referralCode? }`. Sets the HttpOnly session cookie and creates the account on first sign-in |
+| DELETE | `/auth/session` | cookie | `{ allDevices? }`. Signs out |
+| GET | `/me` | signed in | Own profile |
+| PATCH | `/me` | signed in | `{ displayName?, preferences? }` |
+| POST | `/me/email-verification` | signed in | Re-reads the verification status from Firebase |
+| POST / DELETE | `/me/deletion-request` | signed in | Request or withdraw account deletion |
+
+## Catalogue (public, Phase 4)
+
+No sign-in is needed.
+
+These endpoints list only products that are on sale right now:
+- the product, its category and its network or biller are active;
+- an available offer exists from an active supplier in the right environment;
+- the price is never below cost.
+
+Costs, margins and supplier identities are never included. Unknown and unavailable products both return the same `404`.
+
+| Method | Path | Query | Returns |
+|---|---|---|---|
+| GET | `/catalogue/categories` | — | Categories with `productCount` |
+| GET | `/catalogue/networks` | `serviceType=DATA\|AIRTIME` | Networks with products on sale |
+| GET | `/catalogue/billers` | `kind=CABLE_TV\|ELECTRICITY` | Billers with products on sale |
+| GET | `/catalogue/products` | `serviceType`, `network` (code), `biller` (code) | Products: featured first, then by service, then by price |
+| GET | `/catalogue/products/:slug` | — | One product |
+
+A product's `pricing` takes one of two forms:
+
+```json
+{ "type": "FIXED", "priceKobo": "105000" }
+{ "type": "RANGE", "minKobo": "5000", "maxKobo": "5000000", "stepKobo": "100" }
+```
+
+`RANGE` is used for airtime and electricity, where the customer chooses a whole-naira amount.
+
+## Catalogue administration (Phase 4)
+
+Requires a staff role with the permission shown.
+
+Both permissions are **sensitive**, so the staff member must also have two-factor authentication enabled. Staff TOTP arrives in Phase 12; until then these endpoints refuse everyone.
+
+Every change:
+- is written to `admin_audit_logs` with before/after values, a `reason` (required, 5–500 characters) and a hashed IP;
+- is refused with `422 PRICE_BELOW_COST` if it would sell below the supplier's current cost.
+
+| Method | Path | Permission | Body / query |
+|---|---|---|---|
+| GET | `/admin/catalogue/products` | `catalogue.manage` | `?serviceType=&status=active\|inactive\|all`. Includes cost, margin, best offer and why a product is not on sale |
+| POST | `/admin/catalogue/products` | `catalogue.manage` | `{ providerProductId, name?, description?, slug?, dataVolumeMb?, validityDays?, validityLabel?, pricing, reason }`. The product is created **inactive** |
+| PATCH | `/admin/catalogue/products/:id/pricing` | `pricing.manage` | `{ pricing, reason }` |
+| PATCH | `/admin/catalogue/products/:id/status` | `catalogue.manage` | `{ isActive?, isFeatured?, sortOrder?, reason }`. Activation needs a valid price |
+| GET | `/admin/catalogue/provider-products` | `catalogue.manage` | `?unmapped=true&serviceType=`. Supplier products from the catalogue sync |
+
+`pricing` takes one of three forms:
+
+```json
+{ "pricingMode": "COST_PLUS_BPS", "markupBps": 250 }
+{ "pricingMode": "FIXED_PRICE", "fixedPriceKobo": "120000" }
+{ "pricingMode": "FACE_VALUE", "minAmountKobo": "5000", "maxAmountKobo": "5000000" }
+```
+
+- **Cost-plus:** the price is supplier cost + markup, rounded **up** to the whole naira.
+- **Fixed price:** if the supplier's cost later rises above a fixed price, the product stops being sold automatically until the price is fixed.
+- **Face value:** the customer pays the amount they choose. FluxPay's margin is the supplier's discount.
+
+Other error codes:
+- `422 PRODUCT_UNAVAILABLE`: activating a product that can't be priced, or making an active product unsellable.
+- `409 CONFLICT`: the slug is taken, or the supplier product is already on the catalogue.

@@ -45,3 +45,26 @@ export async function parseJsonBody<S extends z.ZodType>(
   }
   return result.data;
 }
+
+/**
+ * Validate URL query parameters. Repeated keys are rejected, and with a
+ * `.strict()` schema so are unknown keys.
+ */
+export function parseQuery<S extends z.ZodType>(request: Request, schema: S): z.infer<S> {
+  const params = new URL(request.url).searchParams;
+  const raw: Record<string, string> = {};
+  for (const [key, value] of params) {
+    if (key in raw) throw new ApiError(400, "BAD_REQUEST", `Query parameter "${key}" was given more than once.`);
+    raw[key] = value;
+  }
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "VALIDATION_FAILED",
+      "Some query parameters are invalid.",
+      result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    );
+  }
+  return result.data;
+}

@@ -37,11 +37,13 @@ Health checks:
 | `npm run db:generate` | Generate a migration from schema changes |
 | `npm run db:migrate` | Apply migrations (production needs `-- --confirm-production`) |
 | `npm run db:check` | Validate migration history consistency |
+| `npm run test:e2e` | Playwright end-to-end tests (run `npm run build` first) |
 
 ## Documentation
 
 - [Project status](PROJECT_STATUS.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [API reference](docs/API.md)
 - [Database schema](docs/DATABASE_SCHEMA.md)
 - [Environment variables](docs/ENVIRONMENT_VARIABLES.md)
 - [Testing](docs/TESTING.md)

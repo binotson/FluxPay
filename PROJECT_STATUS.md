@@ -4,10 +4,10 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 3: Design system and dashboard shell. Code complete.**
-- Public pages are verified end-to-end on desktop and mobile Chromium, in light and dark mode.
-- Signed-in pages are verified with component tests, database tests and a visual check.
-- The signed-in flow has **not** been run end-to-end, because that needs Firebase credentials or the emulator (see Blockers).
+**Phase 4: Marketplace catalogue. Code complete.**
+- The catalogue read API and the admin catalogue API are tested against real Postgres (PGlite) and verified on localhost.
+- The catalogue is **empty until a supplier is connected**: products come from the VTU supplier sync (Phase 7) and are never invented.
+- The admin endpoints refuse everyone until staff two-factor authentication arrives (Phase 12), because pricing and catalogue changes are sensitive permissions.
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -100,6 +100,64 @@ _Last updated: 2026-11-29_
 - After sign-in, users now go to `/overview` instead of `/account`.
 - **Fixed:** the app shell's error handling swallowed Next.js's internal prerender signal. It now uses `unstable_rethrow`.
 
+### Phase 4
+- **Pricing engine** (`src/server/services/catalogue/pricing.ts`), pure bigint kobo:
+  - **Cost-plus-markup**, rounded up to the naira.
+  - **Fixed price**, never below the supplier cost.
+  - **Face value**, within a whole-naira range; the margin is the supplier discount.
+  - `priceAmount` prices a customer-chosen amount.
+- **Catalogue service.** A product is sellable only when:
+  - the product, its category and its network/biller are active;
+  - an available offer exists from an active supplier in the deployment's environment (TEST outside production, LIVE in production);
+  - the price is valid.
+  The best offer is the preferred supplier, then the cheapest.
+- **Public API:** `/api/v1/catalogue/{categories,networks,billers,products,products/:slug}`.
+  - It never exposes costs, margins or suppliers.
+  - Unknown and unavailable products get the same 404.
+  - Strict query validation.
+- **Admin API:** `/api/v1/admin/catalogue/…`.
+  - Lists products with cost, margin and the reason a product isn't on sale.
+  - Lists supplier products.
+  - Creates a product from a supplier product; it starts inactive.
+  - Changes pricing (`pricing.manage`).
+  - Activates, deactivates, features and reorders (`catalogue.manage`).
+- **Every admin change:**
+  - runs in one transaction with a row lock;
+  - is audit-logged with before/after values, a required reason and a hashed IP;
+  - is refused if below cost;
+  - cannot make an active product unsellable.
+- **Migration `0002`:** seeds only FluxPay's 4 service categories.
+- **Docs:** `docs/API.md` (new), `docs/DATABASE_SCHEMA.md`.
+
+## Tests performed (Phase 4)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | ✅ pass |
+| `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **183 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` | ✅ 26/26 pass |
+| Localhost | ✅ see below |
+
+The localhost run used the standalone server with a local Postgres and migrations 0000–0002 applied:
+- categories were listed;
+- the empty catalogue returned `[]`;
+- bad queries returned 400 and unknown products 404;
+- admin endpoints returned 401 without a session.
+
+A throwaway TEST supplier product was then added. It priced at ₦999.50 + 3%, rounded up to ₦1,030.00, and no cost fields appeared in the response.
+
+New tests:
+- **Pricing engine:** 11 unit tests.
+- **Catalogue API:** 28 tests.
+  - Visibility rules: inactive product, network, supplier or environment; unavailable offer; below cost; no offer.
+  - Preferred-supplier choice, display order and filters.
+  - No cost leakage; identical 404s; strict queries.
+  - RBAC: anonymous, customer, reseller, support, admin without MFA, CSRF.
+  - Create, activate, reprice and deactivate.
+  - Audit contents; below-cost refusal; strict money validation (string kobo only).
+
 ## Tests performed (Phase 3)
 
 | Check | Result |
@@ -181,6 +239,7 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 |---|---|
 | Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Concurrency tests (PGlite is single-connection) |
+| VTUAgent API documentation and sandbox credentials | Real catalogue data (Phase 7). Until then the public catalogue is empty |
 | Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
 
@@ -195,13 +254,11 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-4 Marketplace catalogue · 5 Wallet & ledger services · 6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+5 Wallet & ledger services · 6 Paystack · 7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 4: Marketplace catalogue.**
-- Catalogue tables: service categories, networks, billers, products;
-- admin price overrides;
-- the catalogue read API.
-
-Real catalogue data needs the VTU supplier's API (Phase 7); no products will be invented.
+**Phase 5: Wallet and ledger services.**
+- Posting service on top of the Phase 1 database rules: funding credits, purchase hold, settle and reverse.
+- Balance invariants and reconciliation of balance cache against entries.
+- Concurrency tests. Real concurrency needs a Neon test branch (`TEST_DATABASE_URL`); PGlite is single-connection.
