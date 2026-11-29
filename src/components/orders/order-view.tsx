@@ -93,7 +93,7 @@ export function OrderView({ initial, refundWindowOpen }: { initial: OrderDto; re
           {order.token ? (
             <div className="rounded-xl border border-success/40 bg-success-soft p-4 text-center">
               <p className="text-xs font-medium uppercase tracking-wide text-success">Electricity token</p>
-              <p className="tabular mt-1 break-all font-mono text-xl font-semibold tracking-wider" data-testid="electricity-token">
+              <p className="tabular mt-1 break-words font-mono text-lg font-semibold tracking-wide sm:text-xl sm:tracking-wider" data-testid="electricity-token">
                 {order.token}
               </p>
               {order.units ? <p className="mt-1 text-sm text-muted-foreground">{order.units} units</p> : null}

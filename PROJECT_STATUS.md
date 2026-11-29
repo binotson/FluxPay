@@ -4,10 +4,32 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 7: VTU supplier (Paybeta). Code complete; not yet run against Paybeta.**
-- The adapter is written to https://docs.paybeta.ng/ and tested with **simulated** responses shaped after the documented examples.
-- The catalogue sync and supplier webhooks are tested on PGlite and verified on localhost.
-- **No Paybeta sandbox key has been provided.** Ten points the docs leave open are listed in `docs/SUPPLIER_PAYBETA.md`. They are handled conservatively for now, to be confirmed with `npm run vtu:sandbox-check`.
+**Phase 8: Orders, reconciliation, refunds and the buy UI. Code complete.**
+- The full purchase flow is tested with a **simulated** Paybeta, on PGlite and real PostgreSQL 17 (including concurrency).
+- The Paystack integration was exercised against the **real Paystack test API**, which found 2 behaviours now fixed.
+- A real Paystack test checkout cannot be automated (it has a Cloudflare bot check), so one test payment is waiting for a person to complete it.
+- Real Paybeta purchases need a sandbox key.
+
+### ⚠️ Security incident, 2026-11-29 (needs action by the owner)
+
+**What happened:**
+- A real Neon `DATABASE_URL` (with the `neondb_owner` password) and the Paystack **test** secret key were put in `.env.example`.
+- They were committed in the Phase 7 commit and pushed to the **public** GitHub repo.
+
+**Done so far:**
+- The values were moved to `.env.local` (git-ignored) and `.env.example` restored.
+- Git history was rewritten and force-pushed, so no commit reachable from `main` contains them.
+- GitHub may still serve the old commit by its hash until its own cleanup runs.
+- A guard test now fails if a credential is ever put in `.env.example`.
+
+**Still required:**
+- **Reset the Neon `neondb_owner` password.**
+- **Regenerate the Paystack test secret key.**
+- Optionally, ask GitHub Support to purge cached views of commit `fcc6263`.
+
+Until the password is rotated, FluxPay is not run against Neon.
+
+**Neon was not completely untouched:** the builds in this session, before the build-time prerender fix, each issued 2 read-only `SELECT`s to it. Nothing was written.
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -201,6 +223,66 @@ _Last updated: 2026-11-29_
 - **`POST /api/v1/webhooks/vtu`:** authenticated, de-duplicated and stored without tokens. Processing comes in Phase 8.
 - **`npm run vtu:sandbox-check`:** a read-only sandbox report that refuses the live API.
 - **Docs:** `docs/SUPPLIER_PAYBETA.md` (new), environment variables, API, testing.
+
+### Phase 8
+- **Orders** (`src/server/services/orders/order-service.ts`):
+  - **Quote:** destination normalisation, smartcard and meter verification with the supplier, 5-minute price hold.
+  - **Confirm** with `Idempotency-Key`:
+    - one transaction sets PROCESSING, holds the funds and creates a supplier attempt with a fixed supplier reference;
+    - the supplier is called outside any transaction;
+    - the outcome is then applied.
+  - **Outcomes:** delivered settles at the supplier's actual charge; a confirmed failure reverses to the wallet; anything else stays PENDING.
+  - **Never re-purchased, never refunded on a guess.** Rejections are confirmed by query, and "not found" counts only after 10 minutes.
+  - Concurrent same-key confirms return the order.
+- **Worker** (`npm run worker`, `--once`):
+  - quote expiry;
+  - supplier webhooks bring the next check forward;
+  - `FOR UPDATE SKIP LOCKED` claims with a lease;
+  - backoff from 2 minutes to 6 hours;
+  - flags `RECONCILIATION_REQUIRED` and creates a `reconciliation_records` row after 10 inconclusive checks;
+  - payment reconciliation every 10 minutes;
+  - catalogue sync every 6 hours (advisory lock).
+- **Electricity tokens:** AES-256-GCM, bound to the order id, decrypted only for the owner.
+- **Refunds for delivered orders:**
+  - the customer requests within 7 days;
+  - staff approve or reject (`refunds.approve`, MFA, audited);
+  - approval posts a ledger REFUND (wallet ← revenue).
+- **In-app notifications** for success, failure and refund.
+- **UI:**
+  - `/buy/[service]`: choose, live price hold, confirm;
+  - `/orders` and `/orders/[id]`: live polling, token with copy, report a problem;
+  - navigation now has Buy and Orders;
+  - dashboard tiles link to services that are on sale.
+- **Fixes found by real runs this phase:**
+  - Paystack answers an unknown reference with HTTP 400 → now `NOT_FOUND`.
+  - Paystack calls a fresh unpaid transaction `abandoned` → kept PENDING for 30 minutes.
+  - An empty `DATABASE_URL_UNPOOLED` is now treated as unset (it broke the scripts).
+  - **API GET handlers were being prerendered at build:** `/catalogue/categories` ran at build time and would have been frozen. All API handlers now always run at request time.
+  - The navigation is wrapped in Suspense, as dynamic routes require.
+- **Scripts read `.env.local`.** A guard test keeps credentials out of `.env.example`.
+
+## Tests performed (Phase 8)
+
+| Check | Result |
+|---|---|
+| `npm run lint` · `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **346 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| Purchase races on real PostgreSQL 17 | ✅ 3 consecutive runs |
+| `npm run build` | ✅ pass; **0** database queries during the build (checked by logging the SQL) |
+| `npm run test:e2e` | ✅ **30/30** (now includes `/buy/data` and `/orders` protection) |
+| Build output | ✅ no `.env` files and no credentials in `.next` |
+| Real Paystack **test API** | ✅ see below |
+| Real Paystack **checkout payment** | ⏳ waiting for a person: Cloudflare bot check |
+| Real Paybeta sandbox | ❌ no sandbox key |
+| Neon | ⏸ not used: credentials not rotated yet |
+
+The real Paystack test API calls:
+- initialize returned a `checkout.paystack.com` URL;
+- verify returned `abandoned` for an unpaid transaction;
+- an unknown reference returned `NOT_FOUND` after the fix;
+- a ₦1,000 FluxPay funding payment was created through the real service on local PostgreSQL.
+
+Localhost, on local PostgreSQL 17 with migrations 0000–0005: `npm run worker -- --once` and `npm run ledger:verify` (`ok: true`) both ran cleanly. The buy and order screens were checked visually on desktop (light) and mobile (dark), and the electricity token now wraps only at hyphens.
 
 ## Tests performed (Phase 7)
 
@@ -403,14 +485,17 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 8: Orders, refunds and reconciliation.**
-- Quotes and confirmation.
-- Purchases: hold funds → buy from Paybeta outside the transaction → settle, or keep in escrow.
-- A reconciliation worker that re-queries UNKNOWN and PENDING purchases (Paybeta: after 2 minutes), processes supplier webhooks, and only reverses after the supplier confirms failure.
-- Encrypted electricity tokens.
-- Refunds.
-- Scheduling for `vtu:sync` and `payments:reconcile`.
+**Phase 9: AI assistant (text).**
+- A provider adapter (free tier for development, no real customer data).
+- Tools that call the same services as the API: catalogue lookup, quote, and confirm with a single-use confirmation token bound to quote, user and action.
+- Authorization, confirmation and replay tests.
+
+**Waiting on the owner:**
+- rotate the Neon password and the Paystack test key;
+- complete the prepared Paystack test checkout;
+- a Paybeta sandbox key;
+- Firebase project credentials.
