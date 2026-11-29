@@ -44,6 +44,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/assistant">
       initialConversationId={initial?.id ?? null}
       initialMessages={initial?.messages ?? []}
       emailVerified={profile.emailVerified}
+      voiceEnabled={d.transcriber.configured}
     />
   );
 }

@@ -202,3 +202,23 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
 - **Real services, run on localhost:**
   - production build, **Neon**, **real Firebase sign-up and sign-in**, and Paystack test-mode checkout redirect;
   - desktop and mobile flows: register, verify, overview, wallet, buy, assistant, sign out.
+
+## Phase 10 coverage
+
+- **Voice API** (12 tests, PGlite, **simulated** transcriber):
+  - the transcript is returned only: no message, no order, no stored audio; usage is recorded;
+  - sign-in required; 503 when voice isn't configured;
+  - rejects the wrong content type, non-WAV data, too-short, over-30-second and oversized uploads **before** calling the provider;
+  - provider failures become a friendly 503 and are recorded;
+  - rate limit;
+  - a reviewed voice message stores the edited text plus the raw transcript and marks the conversation VOICE, and the model sees only the reviewed text;
+  - typed messages store no transcript.
+- **Transcriber adapter** (2 tests, simulated HTTP): the exact `input_audio` request and fixed prompt, text clean-up, not configured without a key, and error mapping.
+- **WAV** (6 tests): the encoder output passes the server's validator with the right duration; clipping; silence detection; non-WAV, 8-bit and absurd sample rates are rejected.
+- **Chat UI** (4 tests, simulated recorder): the mic is hidden without voice; the transcript fills the box and nothing is sent until Send; an edited message is sent together with its raw transcript; silence isn't uploaded.
+- **Real, on localhost** (production build, Neon, real Firebase sign-in, **real Gemini**, Paybeta sandbox catalogue):
+  - Chromium's fake microphone played a synthesized English clip into the real recorder;
+  - the transcript arrived about 6 s after Stop;
+  - after Send, the assistant prepared the real "MTN 1GB Weekly Plan" at ₦840 (₦800 + 5%) with a Pay card, which was not tapped.
+  - On a second run Gemini dropped a digit from the repeated "one one one…" number. The assistant refused the 10-digit number and nothing was prepared, which is why the transcript is reviewed before sending.
+- **Not measured:** Hausa speech, because no Hausa test voice is available on this machine. It must be tried with real speakers before launch.

@@ -61,7 +61,14 @@ const FALLBACK_TEXT = {
 
 export async function sendMessage(
   d: AssistantDeps,
-  input: { userId: string; text: string; conversationId?: string; channel?: "AI_TEXT" | "AI_VOICE" },
+  input: {
+    userId: string;
+    text: string;
+    conversationId?: string;
+    channel?: "AI_TEXT" | "AI_VOICE";
+    /** The raw transcript, when the user spoke and then reviewed/edited `text`. */
+    transcript?: string;
+  },
 ): Promise<AssistantReply> {
   if (!d.llm.configured) throw new ApiError(503, "SERVICE_UNAVAILABLE", "The assistant is not available yet.");
   const text = input.text.trim();
@@ -107,7 +114,14 @@ export async function sendMessage(
   while (messages[0] && messages[0].role !== "user") messages.shift();
   messages.push({ role: "user", text });
 
-  await d.db.insert(aiMessages).values({ conversationId, userId: input.userId, role: "user", content: text, createdAt: now });
+  await d.db.insert(aiMessages).values({
+    conversationId,
+    userId: input.userId,
+    role: "user",
+    content: text,
+    transcript: input.channel === "AI_VOICE" ? (input.transcript?.trim().slice(0, MAX_INPUT_CHARS) ?? null) : null,
+    createdAt: now,
+  });
 
   const ctx = { db: d.db, vtu: d.vtu, now: d.now, userId: input.userId, conversationId, channel: input.channel ?? "AI_TEXT" } as const;
   const cards: ConfirmationCard[] = [];

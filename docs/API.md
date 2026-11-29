@@ -51,7 +51,8 @@ How a payment is confirmed:
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/assistant/messages` | signed in | `{ message (1–1000 chars), conversationId? }` → `{ conversationId, message, cards[] }`. Rate limits: 20 per 10 min per user and `AI_DAILY_MESSAGE_LIMIT` per day. 503 if no model is configured |
+| POST | `/assistant/messages` | signed in | `{ message (1–1000 chars), conversationId?, voiceTranscript? }` → `{ conversationId, message, cards[] }`. `voiceTranscript` is the raw transcript when the message started as speech: it is stored, and the conversation is marked VOICE. The model sees `message`, which is what the user reviewed and sent. Rate limits: 20 per 10 min per user and `AI_DAILY_MESSAGE_LIMIT` per day. 503 if no model is configured |
+| POST | `/assistant/transcribe` | signed in | Body: `audio/wav`, 16-bit PCM, 8–48 kHz, 0.3–30 s, ≤ 1 MB → `{ text }`. **Only fills the message box:** it never sends a message or buys anything. The audio is not stored or logged; `ai_usage` records `kind: stt` and the seconds. Rate limits: 20 per 10 min and `AI_DAILY_MESSAGE_LIMIT` per day. Errors: 413 (too long or too large), 415 (not WAV), 503 (voice not configured or the provider failed) |
 | GET | `/assistant/conversations` | signed in | Own conversations |
 | GET | `/assistant/conversations/:id` | signed in (own) | User and assistant messages only |
 | POST | `/assistant/confirmations/:id/approve` | signed in, **verified email** | `{ token }` from the card. The **only** way an assistant purchase is paid: checks the user, the single-use token (stored hashed), the expiry, and the payload hash of the exact purchase shown; then `confirmOrder` with idempotency key `ai-confirm-<id>`. Repeat taps return the same order |

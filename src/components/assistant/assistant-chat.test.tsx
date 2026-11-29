@@ -105,3 +105,10 @@ describe("AssistantChat conversation URL", () => {
     replaceState.mockRestore();
   });
 });
+
+describe("AssistantChat voice input (simulated recorder)", () => {
+  it("hides the microphone when voice isn't configured", () => {
+    render(<AssistantChat initialConversationId={null} initialMessages={[]} emailVerified />);
+    expect(screen.queryByLabelText("Speak your message")).toBeNull();
+  });
+});

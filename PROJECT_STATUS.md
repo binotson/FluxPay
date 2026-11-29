@@ -4,6 +4,12 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
+**Phase 10: Voice. Complete; verified on localhost against real Gemini.**
+- **Speak to the assistant:** tap the microphone and talk for up to 30 s. The words appear in the message box to **check and edit**, then you tap Send. Voice can't send or buy anything by itself; purchases still need the Pay tap.
+- Audio is transcribed on the server by the AI provider (Gemini accepts audio; Anthropic doesn't, so with Anthropic the microphone is hidden) and **never stored**.
+- **Listen:** each reply can be read aloud by the device's own voice.
+- See "Tests performed (Phase 10)" below.
+
 **Phase 9: AI assistant (text). Complete; verified against a real model (Google Gemini, free tier, development only).**
 - Model: `gemini-3.5-flash-lite` through Gemini's OpenAI-compatible endpoint (`AI_PROVIDER=openai_compatible`, `AI_PROVIDER_TIER=free`). **Free tier: test data only, never real customers.** Production needs `AI_PROVIDER_TIER=paid`.
 - **Paybeta sandbox is live (2026-11-29):** the real sandbox catalogue (250 products: 4 networks, 15 billers) is synced to Neon, and real sandbox purchases ran through FluxPay's order flow. See "Real Paybeta sandbox run" below and `docs/SUPPLIER_PAYBETA.md`.
@@ -278,6 +284,20 @@ _Last updated: 2026-11-29_
   - **Firebase sign-in failed for every user.** The service-account key in `.env.local` had been pasted with the JSON's `: "` … `",`. The owner's `.env.local` was corrected, and startup now validates the key format and names the variable without echoing it.
   - **The readiness probe reported the database down** whenever Neon resumed from idle (the probe gave up at 3 s; the first connect took about 5.6 s). The timeout is now 10 s.
 - **Generated locally into `.env.local`:** `HASH_SECRET` and `FIELD_ENCRYPTION_KEY` were empty.
+
+## Tests performed (Phase 10)
+
+| Check | Result |
+|---|---|
+| `npm run lint` · `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ 428 passed, 4 skipped (Firebase emulator needs Java) |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` | ✅ 32/32 |
+| **Real voice in a real browser** (fake microphone playing a synthesized English clip; Neon, Firebase, Gemini, Paybeta sandbox catalogue) | ✅ transcript in about 6 s; after Send, a real ₦840 data card (not tapped) |
+| Misheard number | ✅ caught: one run dropped a digit; the assistant refused the 10-digit number and nothing was prepared |
+| Hausa speech | ❌ **not measured**: no Hausa test voice on this machine. Must be tried with real speakers |
+
+**Found and fixed while running it:** a one-line message box cut off long transcripts, and the "check the numbers" hint was off-screen. The box now grows with its text, and the hint sits in the pinned input bar.
 
 ## Tests performed (Phase 9)
 
@@ -593,15 +613,13 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 10: Voice.**
-- Browser speech-to-text with a typed fallback, in English and Hausa (quality to be measured).
-- Optional read-aloud replies.
-- The same assistant pipeline, using the existing `transcript` column and `channel: VOICE`.
+**Phase 11: Analytics & rewards.**
 
 **Waiting on the owner:**
 - the open questions for Paybeta support;
-- a paid AI provider key before launch.
+- a paid AI provider key before launch, which also covers voice transcription;
+- trying voice in Hausa with real speakers.

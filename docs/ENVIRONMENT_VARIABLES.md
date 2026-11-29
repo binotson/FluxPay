@@ -33,7 +33,9 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `AI_PROVIDER_MODEL` | openai_compatible | 9 | Anthropic default: `claude-opus-5-5` |
 | `AI_PROVIDER_BASE_URL` | openai_compatible | 9 | e.g. `https://generativelanguage.googleapis.com/v1beta/openai`; https only |
 | `AI_PROVIDER_TIER` | no | 9 | `free` (development only; never real customer data) or `paid`. **Production requires `paid`** |
-| `AI_DAILY_MESSAGE_LIMIT` | no | 9 | Assistant messages per user per 24 hours. Default 100 |
+| `AI_DAILY_MESSAGE_LIMIT` | no | 9 | Assistant messages per user per 24 hours (the same cap applies to voice transcriptions). Default 100 |
+| `VOICE_INPUT` | no | 10 | `on` (default) or `off`. Voice needs `AI_PROVIDER=openai_compatible` with a provider that accepts audio (verified: Gemini). With Anthropic the microphone is hidden |
+| `VOICE_TRANSCRIBE_MODEL` | no | 10 | Model for transcription; defaults to `AI_PROVIDER_MODEL`. (`gemini-3.5-transcribe` rejects instructions; use a chat model) |
 | `FIELD_ENCRYPTION_KEY` | prod (and for electricity in dev) | 1 | 32 bytes, base64. Encrypts electricity tokens (AES-256-GCM, bound to the order) and MFA secrets. Electricity purchases are refused without it. **Secret** |
 | `HASH_SECRET` | prod | 1 | ≥ 32 chars. Hashes IPs and tokens before storage. **Secret** |
 

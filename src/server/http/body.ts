@@ -47,6 +47,43 @@ export async function parseJsonBody<S extends z.ZodType>(
 }
 
 /**
+ * Read a binary body of one of the allowed content types, refusing anything
+ * over `maxBytes` without buffering it (the stream is cut off at the limit,
+ * even when no Content-Length was sent).
+ */
+export async function readBinaryBody(request: Request, opts: { maxBytes: number; contentTypes: string[] }): Promise<Uint8Array> {
+  const type = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!opts.contentTypes.includes(type)) {
+    throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE", `Content-Type must be ${opts.contentTypes.join(" or ")}.`);
+  }
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > opts.maxBytes) throw new ApiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large.");
+  if (!request.body) throw new ApiError(400, "BAD_REQUEST", "Request body is required.");
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > opts.maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new ApiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large.");
+    }
+    chunks.push(value);
+  }
+  if (total === 0) throw new ApiError(400, "BAD_REQUEST", "Request body is required.");
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+/**
  * Validate URL query parameters. Repeated keys are rejected, and with a
  * `.strict()` schema so are unknown keys.
  */

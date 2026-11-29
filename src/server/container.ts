@@ -7,6 +7,7 @@ import type { Database } from "@/server/db/types";
 import { AnthropicProvider } from "@/server/integrations/ai/anthropic";
 import type { LlmProvider } from "@/server/integrations/ai/llm-provider";
 import { OpenAiCompatibleProvider } from "@/server/integrations/ai/openai-compatible";
+import { OpenAiCompatibleTranscriber, type SpeechTranscriber } from "@/server/integrations/ai/transcriber";
 import type { PaymentProvider } from "@/server/integrations/payments/payment-provider";
 import { PaystackProvider } from "@/server/integrations/payments/paystack";
 import { PaybetaProvider } from "@/server/integrations/vtu/paybeta";
@@ -22,6 +23,8 @@ export interface Deps {
   payments: PaymentProvider;
   vtu: VtuProvider;
   llm: LlmProvider;
+  /** Voice input. Configured only for providers that accept audio (not Anthropic). */
+  transcriber: SpeechTranscriber;
   now: () => Date;
 }
 
@@ -38,6 +41,20 @@ function defaultLlm(): LlmProvider {
           });
   }
   return llm;
+}
+
+let transcriber: SpeechTranscriber | undefined;
+function defaultTranscriber(): SpeechTranscriber {
+  if (!transcriber) {
+    const env = getEnv();
+    const audio = env.AI_PROVIDER === "openai_compatible" && env.VOICE_INPUT !== "off";
+    transcriber = new OpenAiCompatibleTranscriber({
+      apiKey: audio ? env.AI_PROVIDER_API_KEY : undefined,
+      baseUrl: env.AI_PROVIDER_BASE_URL,
+      model: env.VOICE_TRANSCRIBE_MODEL ?? env.AI_PROVIDER_MODEL,
+    });
+  }
+  return transcriber;
 }
 
 let vtu: VtuProvider | undefined;
@@ -73,6 +90,9 @@ export function deps(): Deps {
     },
     get llm() {
       return overrides.llm ?? defaultLlm();
+    },
+    get transcriber() {
+      return overrides.transcriber ?? defaultTranscriber();
     },
     now: overrides.now ?? (() => new Date()),
   };

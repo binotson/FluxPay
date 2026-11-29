@@ -88,3 +88,11 @@ docs/                     documentation
   - earlier turns are sent as text only, and inside a turn the provider's content is replayed unchanged (Anthropic thinking blocks are conversation-bound);
   - token usage and estimated cost go to `ai_usage`.
 - **Money boundary:** the model prepares; only the user's tap pays. The tap goes through `ai_action_confirmations`: single-use, hashed token, bound to the user and the payload hash, with the same expiry as the quote. Payment then runs through `confirmOrder` with a derived idempotency key.
+
+## Voice (Phase 10)
+
+- **Recording, in the browser:** `MediaRecorder` captures up to 30 s. The recording is decoded and resampled to **16 kHz mono 16-bit WAV** (`src/lib/voice/wav.ts`), and silence isn't uploaded.
+- **Transcription, on the server:** `POST /assistant/transcribe` passes the WAV to the `SpeechTranscriber` adapter. Today that is `OpenAiCompatibleTranscriber`, which sends Gemini `input_audio` with a fixed prompt. Browser speech recognition was not used: it is Chrome-only and has no Hausa.
+- **Review before sending:** the transcript only fills the message box. The user checks it (the hint asks them to check numbers in particular), edits if needed, and taps Send. The message then goes through the same assistant pipeline, with `channel: AI_VOICE` and the raw transcript stored in `ai_messages.transcript`. **Voice adds no new way to spend money:** purchases still need the Pay tap on the card.
+- **Privacy:** audio is never stored or logged. On the free tier, only test audio may be used, the same rule as for the text model.
+- **Read aloud:** the browser's own `speechSynthesis`, offered only when the device supports it. Nothing is sent anywhere.

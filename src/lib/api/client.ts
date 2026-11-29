@@ -23,15 +23,20 @@ type Envelope<T> =
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  init: { method?: string; body?: unknown; headers?: Record<string, string>; binary?: { bytes: Uint8Array; contentType: string } } = {},
 ): Promise<T> {
   let res: Response;
   try {
+    const json = init.body !== undefined;
     res = await fetch(`/api/v1${path}`, {
       method: init.method ?? "GET",
       credentials: "same-origin",
-      headers: { ...(init.body !== undefined ? { "content-type": "application/json" } : {}), ...init.headers },
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      headers: {
+        ...(json ? { "content-type": "application/json" } : {}),
+        ...(init.binary ? { "content-type": init.binary.contentType } : {}),
+        ...init.headers,
+      },
+      body: init.binary ? (init.binary.bytes as BodyInit) : json ? JSON.stringify(init.body) : undefined,
       cache: "no-store",
     });
   } catch {

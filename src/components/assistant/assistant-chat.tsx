@@ -1,9 +1,9 @@
 "use client";
 
-import { CheckCircle2, Loader2, SendHorizontal, ShieldCheck, Sparkles, XCircle } from "lucide-react";
+import { CheckCircle2, Loader2, Mic, SendHorizontal, ShieldCheck, Sparkles, Square, Volume2, VolumeX, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FormAlert } from "@/components/forms/fields";
 import { OrderStatusBadge } from "@/components/dashboard/dashboard-view";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { naira, SERVICE_LABELS } from "@/lib/dashboard/format";
 import type { ServiceType } from "@/lib/dashboard/types";
 import type { OrderDto } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
+import { useVoiceRecorder } from "./use-voice-recorder";
 
 export interface ChatCard {
   confirmationId: string;
@@ -166,25 +167,95 @@ function ConfirmCard({ card, emailVerified }: { card: ChatCard; emailVerified: b
   );
 }
 
+const noopSubscribe = () => () => {};
+const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+
+/** Read a reply aloud with the device's own voice (nothing is sent anywhere). */
+function ReadAloud({ text, id, speakingId, onSpeak }: { text: string; id: string; speakingId: string | null; onSpeak: (id: string | null) => void }) {
+  const supported = useSyncExternalStore(noopSubscribe, canSpeak, () => false);
+  if (!supported) return null;
+  const speaking = speakingId === id;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        window.speechSynthesis.cancel();
+        if (speaking) return onSpeak(null);
+        const u = new SpeechSynthesisUtterance(text);
+        u.onend = () => onSpeak(null);
+        u.onerror = () => onSpeak(null);
+        onSpeak(id);
+        window.speechSynthesis.speak(u);
+      }}
+      aria-label={speaking ? "Stop reading aloud" : "Read aloud"}
+      className="mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      {speaking ? <VolumeX className="size-3.5" aria-hidden /> : <Volume2 className="size-3.5" aria-hidden />}
+      {speaking ? "Stop" : "Listen"}
+    </button>
+  );
+}
+
 export function AssistantChat({
   initialConversationId,
   initialMessages,
   emailVerified,
+  voiceEnabled = false,
 }: {
   initialConversationId: string | null;
   initialMessages: ChatMessage[];
   emailVerified: boolean;
+  /** Server-side transcription is configured. */
+  voiceEnabled?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [conversationId, setConversationId] = useState(initialConversationId);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The raw transcript while the message box holds a voice message under review. */
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const onRecorded = useCallback(async ({ wav, silent }: { wav: Uint8Array; silent: boolean }) => {
+    if (silent) {
+      setError("I didn't hear anything. Tap the microphone and speak, or type your message.");
+      return;
+    }
+    setTranscribing(true);
+    try {
+      const { text } = await api<{ text: string }>("/assistant/transcribe", { method: "POST", binary: { bytes: wav, contentType: "audio/wav" } });
+      if (!text) {
+        setError("I couldn't make out any words. Please try again or type your message.");
+        return;
+      }
+      setInput(text);
+      setVoiceTranscript(text);
+      inputRef.current?.focus();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Couldn't reach FluxPay. Please try again.");
+    } finally {
+      setTranscribing(false);
+    }
+  }, []);
+  const onRecordError = useCallback((message: string) => setError(message), []);
+  const voice = useVoiceRecorder(onRecorded, onRecordError);
+  const showMic = voiceEnabled && voice.supported;
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
   }, [messages, sending]);
+
+  // Grow the message box with its text (up to max-h-40) so a transcript can be checked in full.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
   async function send(text: string) {
     const message = text.trim();
@@ -192,9 +263,14 @@ export function AssistantChat({
     setError(null);
     setSending(true);
     setInput("");
+    const transcript = voiceTranscript;
+    setVoiceTranscript(null);
     setMessages((m) => [...m, { id: `local-${Date.now()}`, role: "user", text: message }]);
     try {
-      const reply = await api<Reply>("/assistant/messages", { method: "POST", body: { message, ...(conversationId ? { conversationId } : {}) } });
+      const reply = await api<Reply>("/assistant/messages", {
+        method: "POST",
+        body: { message, ...(conversationId ? { conversationId } : {}), ...(transcript ? { voiceTranscript: transcript } : {}) },
+      });
       setMessages((m) => [...m, { id: reply.message.id, role: "assistant", text: reply.message.text, cards: reply.cards }]);
       if (!conversationId) {
         setConversationId(reply.conversationId);
@@ -206,6 +282,7 @@ export function AssistantChat({
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Couldn't reach the assistant. Please try again.");
       setInput(message);
+      setVoiceTranscript(transcript);
     } finally {
       setSending(false);
     }
@@ -221,7 +298,9 @@ export function AssistantChat({
             </span>
             <div>
               <h2 className="text-lg font-semibold">Just ask</h2>
-              <p className="text-sm text-muted-foreground">In English or Hausa. You&apos;ll always confirm before any money moves.</p>
+              <p className="text-sm text-muted-foreground">
+                {showMic ? "Type or tap the microphone, " : ""}in English or Hausa. You&apos;ll always confirm before any money moves.
+              </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
@@ -242,6 +321,7 @@ export function AssistantChat({
               >
                 {m.text}
               </div>
+              {m.role === "assistant" ? <ReadAloud text={m.text} id={m.id} speakingId={speakingId} onSpeak={setSpeakingId} /> : null}
               {m.cards?.map((c) => <ConfirmCard key={c.confirmationId} card={c} emailVerified={emailVerified} />)}
             </div>
           ))
@@ -254,37 +334,79 @@ export function AssistantChat({
         <div ref={endRef} />
       </div>
 
-      {error ? <FormAlert tone="error">{error}</FormAlert> : null}
+      <div className="sticky bottom-20 mt-2 md:bottom-4">
+        {error ? <FormAlert tone="error">{error}</FormAlert> : null}
+        {voiceTranscript !== null && input.trim() !== "" ? (
+          <p className="mb-1 rounded-lg bg-background/90 px-2 py-1 text-xs text-muted-foreground" role="status">
+            Heard from your voice. Check the words (especially numbers), edit if needed, then send.
+          </p>
+        ) : null}
+        {voice.state === "recording" ? (
+          <p className="mb-1 flex items-center gap-2 rounded-lg bg-background/90 px-2 py-1 text-xs text-muted-foreground" role="status">
+            <span className="size-2 animate-pulse rounded-full bg-destructive" aria-hidden /> Listening… {voice.seconds}s of 30. Tap stop when you&apos;re done.
+          </p>
+        ) : null}
+        {transcribing || voice.state === "processing" ? (
+          <p className="mb-1 flex items-center gap-2 rounded-lg bg-background/90 px-2 py-1 text-xs text-muted-foreground" role="status">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden /> Turning your voice into text…
+          </p>
+        ) : null}
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send(input);
-        }}
-        className="sticky bottom-20 mt-2 flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm md:bottom-4"
-      >
-        <label htmlFor="assistant-input" className="sr-only">
-          Message the assistant
-        </label>
-        <textarea
-          id="assistant-input"
-          rows={1}
-          value={input}
-          maxLength={1000}
-          placeholder="e.g. Buy 1GB MTN data for 0803 123 4567"
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send(input);
-            }
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(input);
           }}
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground"
-        />
-        <Button type="submit" size="icon" aria-label="Send" disabled={sending || input.trim() === ""}>
-          <SendHorizontal aria-hidden />
-        </Button>
-      </form>
+          className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm"
+        >
+          <label htmlFor="assistant-input" className="sr-only">
+            Message the assistant
+          </label>
+          <textarea
+            ref={inputRef}
+            id="assistant-input"
+            rows={1}
+            value={input}
+            maxLength={1000}
+            placeholder="e.g. Buy 1GB MTN data for 0803 123 4567"
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (e.target.value.trim() === "") setVoiceTranscript(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send(input);
+              }
+            }}
+            className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground"
+          />
+          {showMic ? (
+            voice.state === "recording" ? (
+              <Button type="button" size="icon" variant="secondary" aria-label="Stop recording" onClick={voice.stop}>
+                <Square className="fill-current" aria-hidden />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="icon"
+                variant="secondary"
+                aria-label="Speak your message"
+                disabled={sending || transcribing || voice.state !== "idle"}
+                onClick={() => {
+                  setError(null);
+                  void voice.start();
+                }}
+              >
+                <Mic aria-hidden />
+              </Button>
+            )
+          ) : null}
+          <Button type="submit" size="icon" aria-label="Send" disabled={sending || transcribing || voice.state !== "idle" || input.trim() === ""}>
+            <SendHorizontal aria-hidden />
+          </Button>
+        </form>
+      </div>
     </div>
   );
 }

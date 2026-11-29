@@ -75,6 +75,13 @@ export const serverEnvSchema = z
     AI_PROVIDER_TIER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["free", "paid"]).default("free")),
     /** Assistant messages per user per 24 hours (cost control). */
     AI_DAILY_MESSAGE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(100),
+    /**
+     * Voice input (Phase 10): transcription through the openai_compatible AI provider,
+     * which must accept audio (verified: Gemini). "off" hides the microphone.
+     */
+    VOICE_INPUT: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["on", "off"]).default("on")),
+    /** Optional: a different model for transcription. Defaults to AI_PROVIDER_MODEL. */
+    VOICE_TRANSCRIBE_MODEL: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).max(100).optional()),
 
     // Secrets used by FluxPay itself
     /** 32-byte base64 key for encrypting electricity tokens / MFA secrets. */
