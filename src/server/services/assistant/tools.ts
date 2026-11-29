@@ -104,7 +104,7 @@ export const TOOL_SPECS: LlmToolSpec[] = [
   {
     name: "prepare_purchase",
     description:
-      "Prepare a purchase for the user to confirm. Validates the phone/smartcard/meter number (and verifies the account name for cable TV and electricity), locks the price for 5 minutes and shows the user a confirmation card. It does NOT pay: only the user can, by tapping Confirm on the card. amountNaira is required for airtime and electricity (whole naira) and must be omitted for fixed-price products. meterType is required for electricity.",
+      "Prepare a purchase for the user to confirm. Validates the phone/smartcard/meter number (and verifies the account name for cable TV and electricity), locks the price for 5 minutes and shows the user a confirmation card. It does NOT pay: only the user can, by tapping Pay on the card. amountNaira is required for airtime and electricity (whole naira) and must be omitted for fixed-price products. meterType is required for electricity.",
     inputSchema: obj(
       {
         productSlug: { type: "string", description: "slug from search_products" },
@@ -232,7 +232,7 @@ export async function runTool(ctx: ToolContext, name: string, rawInput: unknown)
             accountName: quote.verifiedCustomerName ?? undefined,
             price: naira(quote.amountKobo),
             expiresInMinutes: 5,
-            instruction: "A confirmation card is now shown to the user. Ask them to check it and tap Confirm to pay. You cannot pay on their behalf.",
+            instruction: "A confirmation card is now shown to the user. Ask them to check it and tap the Pay button on the card. You cannot pay on their behalf.",
           },
           card,
         );

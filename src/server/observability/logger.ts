@@ -15,9 +15,7 @@ export function redact(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) return "[truncated]";
   if (value === null || value === undefined) return value;
   if (typeof value === "bigint") return value.toString();
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message, stack: value.stack };
-  }
+  if (value instanceof Error) return serializeError(value, depth);
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
@@ -27,6 +25,27 @@ export function redact(value: unknown, depth = 0): unknown {
     return out;
   }
   return value;
+}
+
+/**
+ * Errors keep their diagnostic fields (Postgres code, constraint, routine) and
+ * cause chain, but never query parameters: Drizzle appends "params: …" to its
+ * messages, and those can contain personal data.
+ */
+function stripParams(message: string): string {
+  const i = message.indexOf("\nparams:");
+  return i >= 0 ? `${message.slice(0, i)} [params redacted]` : message;
+}
+
+function serializeError(err: Error, depth: number): Record<string, unknown> {
+  const e = err as Error & Record<string, unknown>;
+  const out: Record<string, unknown> = { name: err.name, message: stripParams(err.message) };
+  for (const k of ["code", "constraint", "routine", "severity", "kind", "status"]) {
+    if (typeof e[k] === "string" || typeof e[k] === "number") out[k] = e[k];
+  }
+  if (err.stack) out.stack = stripParams(err.stack).split("\n").slice(0, 8).join("\n");
+  if (e.cause !== undefined && depth < MAX_DEPTH) out.cause = redact(e.cause, depth + 1);
+  return out;
 }
 
 function threshold(): number {

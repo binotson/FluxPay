@@ -77,3 +77,31 @@ describe("AssistantChat", () => {
     expect(screen.getByRole("button", { name: /Saya min/ })).toBeInTheDocument();
   });
 });
+
+describe("AssistantChat conversation URL", () => {
+  it("records the conversation in the URL without a router navigation, so a second message isn't lost", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call += 1;
+        const body = { ok: true, data: { conversationId: "11111111-1111-4111-8111-111111111111", message: { id: `a${call}`, text: `reply ${call}` }, cards: [] } };
+        return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AssistantChat initialConversationId={null} initialMessages={[]} emailVerified />);
+    await user.type(screen.getByLabelText("Message the assistant"), "first{Enter}");
+    await screen.findByText("reply 1");
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/assistant?c=11111111-1111-4111-8111-111111111111");
+    await user.type(screen.getByLabelText("Message the assistant"), "second{Enter}");
+    await screen.findByText("reply 2");
+    expect(screen.getByText("first")).toBeTruthy();
+    expect(screen.getByText("second")).toBeTruthy();
+    const sent = JSON.parse(String((vi.mocked(fetch).mock.calls[1]![1] as RequestInit).body));
+    expect(sent.conversationId).toBe("11111111-1111-4111-8111-111111111111");
+    vi.unstubAllGlobals();
+    replaceState.mockRestore();
+  });
+});

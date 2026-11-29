@@ -10,12 +10,27 @@ import { LlmError, type LlmMessage, type LlmProvider, type LlmRequest, type LlmR
 
 type Json = Record<string, unknown>;
 const TIMEOUT_MS = 60_000;
+/** Free tiers often answer 503 "high demand" / 429 briefly: retry a little, then give up. */
+const RETRIES = 2;
+const BASE_BACKOFF_MS = 1_000;
+const MAX_RETRY_AFTER_MS = 5_000;
+
+function backoffMs(attempt: number, retryAfter: string | null): number {
+  const seconds = retryAfter ? Number(retryAfter) : NaN;
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
+  return BASE_BACKOFF_MS * 3 ** attempt; // 1 s, 3 s
+}
 
 function toChatMessages(system: string, messages: LlmMessage[]): Json[] {
   const out: Json[] = [{ role: "system", content: system }];
   for (const m of messages) {
     if (m.role === "user") out.push({ role: "user", content: m.text });
-    else if (m.role === "assistant") {
+    else if (m.role === "assistant" && m.providerState && typeof m.providerState === "object") {
+      // Same turn: echo the provider's assistant message unchanged. Gemini 3 attaches
+      // a thought_signature (extra_content.google) to each tool call and rejects the
+      // follow-up request with 400 if it is missing.
+      out.push(m.providerState as Json);
+    } else if (m.role === "assistant") {
       out.push({
         role: "assistant",
         content: m.text || null,
@@ -35,7 +50,13 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   readonly configured: boolean;
 
   constructor(
-    private readonly opts: { apiKey: string | undefined; baseUrl: string | undefined; model: string | undefined; fetchImpl?: typeof fetch },
+    private readonly opts: {
+      apiKey: string | undefined;
+      baseUrl: string | undefined;
+      model: string | undefined;
+      fetchImpl?: typeof fetch;
+      sleep?: (ms: number) => Promise<void>;
+    },
   ) {
     this.configured = Boolean(opts.apiKey && opts.baseUrl && opts.model);
   }
@@ -46,9 +67,22 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async complete(req: LlmRequest): Promise<LlmResponse> {
     if (!this.configured) throw new LlmError("AI provider is not configured", "NOT_CONFIGURED");
-    let res: Response;
+    const sleep = this.opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let res: Response | undefined;
+    for (let attempt = 0; ; attempt++) {
+      res = await this.send(req);
+      if ((res.status === 429 || res.status === 503) && attempt < RETRIES) {
+        await sleep(backoffMs(attempt, res.headers.get("retry-after")));
+        continue;
+      }
+      break;
+    }
+    return this.parse(res);
+  }
+
+  private async send(req: LlmRequest): Promise<Response> {
     try {
-      res = await (this.opts.fetchImpl ?? fetch)(`${this.opts.baseUrl!.replace(/\/+$/, "")}/chat/completions`, {
+      return await (this.opts.fetchImpl ?? fetch)(`${this.opts.baseUrl!.replace(/\/+$/, "")}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${this.opts.apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({
@@ -63,6 +97,9 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     } catch {
       throw new LlmError("AI provider unreachable", "UNAVAILABLE");
     }
+  }
+
+  private async parse(res: Response): Promise<LlmResponse> {
     if (res.status === 401 || res.status === 403) throw new LlmError("AI provider rejected the credentials", "AUTH");
     if (res.status === 429) throw new LlmError("AI provider rate limit", "RATE_LIMITED");
     if (res.status >= 500) throw new LlmError(`AI provider error (${res.status})`, "UNAVAILABLE");
@@ -99,6 +136,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         cacheWriteTokens: 0,
       },
       model: String(json.model ?? this.model),
+      // Replayed unchanged within the turn (see toChatMessages).
+      providerState: toolCalls.length ? { ...message, role: "assistant" } : undefined,
       costMicroUsd: 0n, // free tier
     };
   }

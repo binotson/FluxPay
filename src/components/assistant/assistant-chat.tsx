@@ -175,7 +175,6 @@ export function AssistantChat({
   initialMessages: ChatMessage[];
   emailVerified: boolean;
 }) {
-  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [conversationId, setConversationId] = useState(initialConversationId);
   const [input, setInput] = useState("");
@@ -199,7 +198,10 @@ export function AssistantChat({
       setMessages((m) => [...m, { id: reply.message.id, role: "assistant", text: reply.message.text, cards: reply.cards }]);
       if (!conversationId) {
         setConversationId(reply.conversationId);
-        router.replace(`/assistant?c=${reply.conversationId}`, { scroll: false });
+        // Native history API: updates the URL without a server round trip. A router
+        // navigation would re-render the page and remount this chat (new key),
+        // dropping a message the user sent while it was in flight.
+        window.history.replaceState(null, "", `/assistant?c=${reply.conversationId}`);
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Couldn't reach the assistant. Please try again.");

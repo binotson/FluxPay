@@ -165,9 +165,64 @@ describe("OpenAI-compatible adapter (free development tiers)", () => {
     expect(res.usage.inputTokens).toBe(300);
   });
 
+  it("echoes the provider's tool-call message unchanged within a turn (Gemini 3 thought_signature)", async () => {
+    const raw = {
+      role: "assistant",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "get_wallet_balance", arguments: "{}" }, extra_content: { google: { thought_signature: "SIG123" } } }],
+    };
+    const bodies: Record<string, unknown>[] = [];
+    const answers = [
+      { choices: [{ finish_reason: "tool_calls", message: raw }] },
+      { choices: [{ finish_reason: "stop", message: { content: "₦100.00" } }] },
+    ];
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify(answers.shift()), { status: 200 });
+    }) as unknown as typeof fetch;
+    const p = new OpenAiCompatibleProvider({ apiKey: "k", baseUrl: "https://x.invalid", model: "m", fetchImpl });
+    const first = await p.complete({ system: "S", tools: req.tools, messages: [{ role: "user", text: "balance?" }] });
+    expect(first.providerState).toEqual(raw);
+    await p.complete({
+      system: "S",
+      tools: req.tools,
+      messages: [
+        { role: "user", text: "balance?" },
+        { role: "assistant", text: first.text, toolCalls: first.toolCalls, providerState: first.providerState },
+        { role: "tool", results: [{ callId: "c1", name: "get_wallet_balance", content: "{}", isError: false }] },
+      ],
+    });
+    const sent = (bodies[1]!.messages as Record<string, unknown>[])[2];
+    expect(sent).toEqual(raw); // thought_signature preserved
+  });
+
+  it("retries briefly on 503/429 (free-tier load) and then succeeds or gives up", async () => {
+    const sleeps: number[] = [];
+    const sleep = async (ms: number) => void sleeps.push(ms);
+    const answers = [503, 429, 200];
+    const fetchImpl = vi.fn(async () => {
+      const status = answers.shift()!;
+      return status === 200
+        ? new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "OK" } }] }), { status })
+        : new Response(JSON.stringify([{ error: { code: status, message: "high demand" } }]), { status, headers: status === 429 ? { "retry-after": "2" } : {} });
+    });
+    const p = new OpenAiCompatibleProvider({ apiKey: "k", baseUrl: "https://x.invalid", model: "m", fetchImpl: fetchImpl as unknown as typeof fetch, sleep });
+    expect((await p.complete(req)).text).toBe("OK");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(sleeps).toEqual([1000, 2000]); // backoff, then Retry-After
+
+    const always503 = new OpenAiCompatibleProvider({
+      apiKey: "k",
+      baseUrl: "https://x.invalid",
+      model: "m",
+      sleep,
+      fetchImpl: (async () => new Response("[]", { status: 503 })) as unknown as typeof fetch,
+    });
+    await expect(always503.complete(req)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+  });
+
   it("maps errors and malformed arguments safely", async () => {
     const mk = (status: number, body: unknown) =>
-      new OpenAiCompatibleProvider({ apiKey: "k", baseUrl: "https://x.invalid", model: "m", fetchImpl: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch });
+      new OpenAiCompatibleProvider({ apiKey: "k", baseUrl: "https://x.invalid", model: "m", sleep: async () => {}, fetchImpl: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch });
     await expect(mk(401, {}).complete(req)).rejects.toMatchObject({ kind: "AUTH" });
     await expect(mk(429, {}).complete(req)).rejects.toMatchObject({ kind: "RATE_LIMITED" });
     await expect(mk(503, {}).complete(req)).rejects.toMatchObject({ kind: "UNAVAILABLE" });

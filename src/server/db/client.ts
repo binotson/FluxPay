@@ -24,8 +24,13 @@ function createPool(): Pool {
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     max: env.DATABASE_POOL_MAX,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
+    // New connections to managed Postgres can be slow (TLS + auth round trips,
+    // compute wake-up: measured 4.5–8 s from a distant region), so keep warm
+    // connections for a while and allow a slow handshake.
+    idleTimeoutMillis: 300_000,
+    connectionTimeoutMillis: 30_000,
+    // Managed Postgres (Neon) drops idle TCP connections; keepalive detects it early.
+    keepAlive: true,
     // Bound runaway statements; financial transactions must be short.
     statement_timeout: 15_000,
     idle_in_transaction_session_timeout: 20_000,

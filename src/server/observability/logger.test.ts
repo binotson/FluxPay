@@ -21,3 +21,17 @@ describe("redact", () => {
     expect(redact({ amount: 150n })).toEqual({ amount: "150" });
   });
 });
+
+describe("error serialization", () => {
+  it("keeps Postgres diagnostics and the cause chain but never query params", async () => {
+    const { redact } = await import("./logger");
+    const pgErr = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505", constraint: "users_email_lower_uq", routine: "_bt_check_unique" });
+    const wrapped = new Error('Failed query: insert into "users" ("email") values ($1)\nparams: ada@example.com,+2348031234567', { cause: pgErr });
+    const out = redact(wrapped) as Record<string, unknown>;
+    const text = JSON.stringify(out);
+    expect(out.message).toBe('Failed query: insert into "users" ("email") values ($1) [params redacted]');
+    expect(out.cause).toMatchObject({ code: "23505", constraint: "users_email_lower_uq", routine: "_bt_check_unique" });
+    expect(text).not.toContain("ada@example.com");
+    expect(text).not.toContain("2348031234567");
+  });
+});
