@@ -47,6 +47,12 @@ How a payment is confirmed:
 
 `status` is one of `PENDING`, `SUCCESSFUL`, `FAILED`, `ABANDONED`, `REVERSED`. Paystack sends the customer back to `/wallet/funding/complete?reference=…`.
 
+## Supplier webhooks (Phase 7)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/webhooks/vtu` | `Signature` header | Paybeta. The header is the hex HMAC-SHA256 of `data.reference`. Events are stored once (deduplicated by event, reference and status) and processed in Phase 8 by re-querying the supplier, never by trusting the body. Bad signature → 401, and nothing is stored |
+
 ## Catalogue (public, Phase 4)
 
 No sign-in is needed.

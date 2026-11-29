@@ -20,7 +20,9 @@
     "emulators": "firebase emulators:start --only auth --project demo-fluxpay",
     "test:e2e": "playwright test",
     "ledger:verify": "tsx --conditions=react-server scripts/verify-ledger.ts",
-    "payments:reconcile": "tsx --conditions=react-server scripts/reconcile-payments.ts"
+    "payments:reconcile": "tsx --conditions=react-server scripts/reconcile-payments.ts",
+    "vtu:sync": "tsx --conditions=react-server scripts/vtu-sync.ts",
+    "vtu:sandbox-check": "tsx --conditions=react-server scripts/vtu-sandbox-check.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

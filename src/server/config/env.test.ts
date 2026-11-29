@@ -46,6 +46,15 @@ describe("parseServerEnv", () => {
     }
   });
 
+  it("keeps the supplier's live API out of non-production environments", () => {
+    expect(parseServerEnv({ ...base, VTU_PROVIDER_BASE_URL: "https://api.sandbox.paybeta.ng" }).VTU_PROVIDER).toBe("paybeta");
+    expect(() => parseServerEnv({ ...base, VTU_PROVIDER_BASE_URL: "https://api.paybeta.ng" })).toThrow(/only allowed when APP_ENV=production/);
+    expect(() => parseServerEnv({ ...base, VTU_PROVIDER_BASE_URL: "http://api.sandbox.paybeta.ng" })).toThrow(/https/);
+    expect(() =>
+      parseServerEnv({ ...base, APP_ENV: "production", APP_URL: "https://fluxpay.example", VTU_PROVIDER_BASE_URL: "https://api.sandbox.paybeta.ng" }),
+    ).toThrow(/production requires the live supplier API/);
+  });
+
   it("rejects test Paystack keys and localhost in production", () => {
     expect(() =>
       parseServerEnv({ ...base, APP_ENV: "production", PAYSTACK_SECRET_KEY: "sk_test_abc" }),

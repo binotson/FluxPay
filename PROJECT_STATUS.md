@@ -4,10 +4,10 @@ _Last updated: 2026-11-29_
 
 ## Current phase
 
-**Phase 6: Paystack wallet funding. Code complete; not yet run against real Paystack.**
-- Built to Paystack's documented API and tested against a **simulated** gateway, including real HMAC-SHA512 webhook signatures.
-- Verified on localhost with a dummy test key: webhook signature checks, dedupe, the auth gates and the UI.
-- **No Paystack test keys have been provided,** so no real checkout has been completed. Until keys are set, "Fund wallet" shows "coming soon".
+**Phase 7: VTU supplier (Paybeta). Code complete; not yet run against Paybeta.**
+- The adapter is written to https://docs.paybeta.ng/ and tested with **simulated** responses shaped after the documented examples.
+- The catalogue sync and supplier webhooks are tested on PGlite and verified on localhost.
+- **No Paybeta sandbox key has been provided.** Ten points the docs leave open are listed in `docs/SUPPLIER_PAYBETA.md`. They are handled conservatively for now, to be confirmed with `npm run vtu:sandbox-check`.
 
 ## Decisions (approved 2026-11-29, zero-budget constraint)
 
@@ -176,6 +176,55 @@ _Last updated: 2026-11-29_
 - **Script:** `npm run payments:reconcile`.
 - **Docs:** API, environment variables (Paystack setup), testing.
 
+### Phase 7
+- **Supplier interface** `VtuProvider` (`src/server/integrations/vtu/vtu-provider.ts`): catalogue, validation, purchase, query, balance and webhooks.
+  - Explicit outcomes: SUCCESSFUL, PENDING, REJECTED (confirm before refunding) and UNKNOWN (re-query, never re-purchase).
+- **Paybeta adapter** (`paybeta.ts`):
+  - `P-API-KEY` auth;
+  - whole-naira requests, and decimal responses converted to kobo without floats;
+  - local phone format;
+  - request bodies for all 4 purchase types;
+  - conservative outcome mapping;
+  - query codes 00/01/02/99;
+  - catalogue for airtime, data, cable and electricity;
+  - meter and smartcard validation;
+  - webhook HMAC-SHA256 of `data.reference` (header `Signature`);
+  - tokens never logged or stored in webhook records.
+- **Environment:** `VTU_PROVIDER`, `VTU_WEBHOOK_SECRET`. The live Paybeta URL is refused outside production, and production requires it.
+- **Catalogue sync** (`supplier-sync.ts`, `npm run vtu:sync`):
+  - upserts the supplier, networks, billers and supplier products;
+  - reports cost changes;
+  - preserves staff edits;
+  - marks dropped products unavailable only in completely fetched categories;
+  - writes nothing if the supplier is down.
+  Retail products are still curated and priced by staff (Phase 4).
+- **`POST /api/v1/webhooks/vtu`:** authenticated, de-duplicated and stored without tokens. Processing comes in Phase 8.
+- **`npm run vtu:sandbox-check`:** a read-only sandbox report that refuses the live API.
+- **Docs:** `docs/SUPPLIER_PAYBETA.md` (new), environment variables, API, testing.
+
+## Tests performed (Phase 7)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | ✅ pass |
+| `npm run typecheck` | ✅ pass |
+| `npm test` | ✅ **299 pass, 4 skipped** (Firebase emulator tests: Java is not installed) |
+| `npm run build` | ✅ pass |
+| `npm run test:e2e` | ✅ 26/26 pass |
+| Localhost | ✅ see below |
+| **Real Paybeta sandbox** | ❌ **not run: no sandbox key** |
+
+The localhost run used the production server, local PostgreSQL 17 with migrations 0000–0005, and a locally generated dummy supplier key:
+- **Startup:** the server refused to start with the live Paybeta URL in development, naming only the variable.
+- **Webhooks over HTTP:**
+  - a signed webhook was RECORDED, and its replay was a DUPLICATE;
+  - an edited body changed nothing (the body is never trusted);
+  - a signature for another reference was rejected with 401, and so was an unsigned request;
+  - the stored event had no token, and the key never appeared in the logs.
+- **Scripts:** `vtu:sandbox-check` refused to run without a key.
+
+Fixed during this phase: the concurrency smoke check now proves parallel connections through `pg_stat_activity` instead of timing (it was flaky under a parallel test load).
+
 ## Tests performed (Phase 6)
 
 | Check | Result |
@@ -338,7 +387,7 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 |---|---|
 | Neon `DATABASE_URL` + `DATABASE_URL_UNPOOLED` (dev branch) | Applying migrations to a real database |
 | Neon **test** branch URL (`TEST_DATABASE_URL`) | Optional now: concurrency tests run on embedded PostgreSQL 17. Still useful to run them against Neon itself before launch |
-| VTUAgent API documentation and sandbox credentials | Real catalogue data (Phase 7). Until then the public catalogue is empty |
+| **Paybeta sandbox key** (and API activation by Paybeta support) | Confirming the 10 open points in `docs/SUPPLIER_PAYBETA.md`, a real catalogue, real purchases (Phase 8) |
 | **Paystack test keys** (`sk_test_…`, `pk_test_…`) and the webhook URL set in the Paystack dashboard | A real sandbox payment end to end (Phase 6 code is ready) |
 | Firebase dev project (web config + service account) | Real sign-in on localhost and in production (Phase 2 code is ready) |
 | Java (JDK 11+) on the dev machine | Firebase Auth emulator tests and signed-in E2E (register → dashboard) |
@@ -354,13 +403,14 @@ DB integrity tests run on **PGlite** (real Postgres 17 in WASM) with the product
 
 ## Remaining phases
 
-7 VTU provider · 8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
+8 Orders/refunds/reconciliation · 9 AI assistant · 10 Voice · 11 Analytics & rewards · 12 Admin & resellers · 13 Security & full test matrix · 14 Deployment & docs
 
 ## Next phase
 
-**Phase 7: VTU supplier adapter.**
-- Provider-agnostic `VtuProvider` interface and contract tests.
-- Catalogue sync into `provider_products`.
-- Purchase, status query and balance.
-
-This needs **VTUAgent's API documentation** and sandbox credentials. Endpoints will not be guessed.
+**Phase 8: Orders, refunds and reconciliation.**
+- Quotes and confirmation.
+- Purchases: hold funds → buy from Paybeta outside the transaction → settle, or keep in escrow.
+- A reconciliation worker that re-queries UNKNOWN and PENDING purchases (Paybeta: after 2 minutes), processes supplier webhooks, and only reverses after the supplier confirms failure.
+- Encrypted electricity tokens.
+- Refunds.
+- Scheduling for `vtu:sync` and `payments:reconcile`.

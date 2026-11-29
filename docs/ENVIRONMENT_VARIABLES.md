@@ -24,8 +24,10 @@ Validated by `src/server/config/env.ts` at server start. Invalid configuration:
 | `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` | dev only | 2 | The browser client connects to the Auth emulator. Never set it in production builds |
 | `PAYSTACK_SECRET_KEY` | prod | 6 | `sk_test_` outside production, `sk_live_` in production (enforced). Also verifies webhook signatures. **Secret** |
 | `PAYSTACK_PUBLIC_KEY` | prod | 6 | |
-| `VTU_PROVIDER_API_KEY` | prod | 7 | **Secret** |
-| `VTU_PROVIDER_BASE_URL` | prod | 7 | |
+| `VTU_PROVIDER` | no | 7 | Supplier adapter. Default `paybeta` |
+| `VTU_PROVIDER_API_KEY` | prod | 7 | Paybeta key, sent as `P-API-KEY`. **Secret** |
+| `VTU_PROVIDER_BASE_URL` | prod | 7 | `https://api.sandbox.paybeta.ng`. The live `https://api.paybeta.ng` is allowed only in production, and production requires it |
+| `VTU_WEBHOOK_SECRET` | no | 7 | Webhook HMAC secret if it differs from the API key. **Secret** |
 | `AI_PROVIDER` | Phase 9 | 9 | Adapter key |
 | `AI_PROVIDER_API_KEY` | Phase 9 | 9 | **Secret** |
 | `AI_PROVIDER_MODEL` | Phase 9 | 9 | |
@@ -50,3 +52,11 @@ Changes from the original spec list:
 3. The callback URL is sent with each transaction (`<APP_URL>/wallet/funding/complete`). There's nothing to set in the dashboard for it.
 4. Payments are recorded with the key's mode (`TEST`/`LIVE`) and are never verified across modes.
 5. Run `npm run payments:reconcile` periodically (the Phase 8 worker will schedule it). It credits payments whose webhook was lost and expires unpaid ones after 48 hours.
+
+## Paybeta setup (Phase 7)
+
+See [SUPPLIER_PAYBETA.md](SUPPLIER_PAYBETA.md). In short:
+1. Set the sandbox key and URL.
+2. Run `npm run vtu:sandbox-check` (read-only).
+3. Run `npm run vtu:sync`.
+4. Set the Paybeta console webhook URL to `<APP_URL>/api/v1/webhooks/vtu`.

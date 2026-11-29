@@ -6,6 +6,8 @@ import { getDb } from "@/server/db/client";
 import type { Database } from "@/server/db/types";
 import type { PaymentProvider } from "@/server/integrations/payments/payment-provider";
 import { PaystackProvider } from "@/server/integrations/payments/paystack";
+import { PaybetaProvider } from "@/server/integrations/vtu/paybeta";
+import type { VtuProvider } from "@/server/integrations/vtu/vtu-provider";
 
 /**
  * Minimal dependency container. Production resolves real implementations
@@ -15,7 +17,21 @@ export interface Deps {
   db: Database;
   identity: IdentityProvider;
   payments: PaymentProvider;
+  vtu: VtuProvider;
   now: () => Date;
+}
+
+let vtu: VtuProvider | undefined;
+function defaultVtu(): VtuProvider {
+  if (!vtu) {
+    const env = getEnv();
+    vtu = new PaybetaProvider({
+      apiKey: env.VTU_PROVIDER_API_KEY,
+      baseUrl: env.VTU_PROVIDER_BASE_URL,
+      webhookSecret: env.VTU_WEBHOOK_SECRET,
+    });
+  }
+  return vtu;
 }
 
 let paystack: PaystackProvider | undefined;
@@ -32,6 +48,9 @@ export function deps(): Deps {
     identity: overrides.identity ?? firebaseIdentityProvider,
     get payments() {
       return overrides.payments ?? defaultPayments();
+    },
+    get vtu() {
+      return overrides.vtu ?? defaultVtu();
     },
     now: overrides.now ?? (() => new Date()),
   };

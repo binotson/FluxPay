@@ -56,10 +56,22 @@ describe("real PostgreSQL", () => {
   it("is a multi-connection server, not a simulation", async () => {
     const [row] = await query<{ v: string }>(db, sql`SELECT current_setting('server_version_num') AS v`);
     expect(Number(row!.v)).toBeGreaterThanOrEqual(170000);
-    // Two connections really run at the same time.
-    const started = Date.now();
-    await Promise.all([db.execute(sql`SELECT pg_sleep(0.5)`), db.execute(sql`SELECT pg_sleep(0.5)`)]);
-    expect(Date.now() - started).toBeLessThan(950);
+    // While one connection is busy, another sees it running: real concurrency
+    // (not a single connection serialising queries).
+    // pool.query starts immediately (drizzle queries are lazy until awaited).
+    const sleeper = pg.pool.query("SELECT pg_sleep(1.5) /* fluxpay-concurrency-probe */");
+    let seen = 0;
+    for (let i = 0; i < 20 && seen === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const [row] = await query<{ n: number }>(
+        db,
+        sql`SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE state = 'active' AND query LIKE '%fluxpay-concurrency-probe%' AND pid <> pg_backend_pid()`,
+      );
+      seen = row!.n;
+    }
+    await sleeper;
+    expect(seen).toBe(1);
   });
 });
 

@@ -50,8 +50,13 @@ export const serverEnvSchema = z
     PAYSTACK_PUBLIC_KEY: optionalString,
 
     // Phase 7 — VTU supplier
+    /** Adapter to use. Only "paybeta" exists today. */
+    VTU_PROVIDER: z.enum(["paybeta"]).default("paybeta"),
     VTU_PROVIDER_API_KEY: optionalString,
+    /** https://api.sandbox.paybeta.ng (test) or https://api.paybeta.ng (live, production only). */
     VTU_PROVIDER_BASE_URL: optionalString,
+    /** Webhook signing secret, if different from the API key (Paybeta docs: "API Secret Key"). */
+    VTU_WEBHOOK_SECRET: optionalString,
 
     // Phase 9 — AI provider
     AI_PROVIDER: optionalString,
@@ -93,6 +98,28 @@ export const serverEnvSchema = z
           path: ["PAYSTACK_SECRET_KEY"],
           message: "live keys are only allowed when APP_ENV=production",
         });
+      }
+    }
+
+    if (env.VTU_PROVIDER_BASE_URL) {
+      let host = "";
+      try {
+        const u = new URL(env.VTU_PROVIDER_BASE_URL);
+        host = u.hostname;
+        if (u.protocol !== "https:") ctx.addIssue({ code: "custom", path: ["VTU_PROVIDER_BASE_URL"], message: "must use https" });
+      } catch {
+        ctx.addIssue({ code: "custom", path: ["VTU_PROVIDER_BASE_URL"], message: "must be a URL" });
+      }
+      const live = host === "api.paybeta.ng";
+      if (live && !isProd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["VTU_PROVIDER_BASE_URL"],
+          message: "the live supplier API is only allowed when APP_ENV=production",
+        });
+      }
+      if (isProd && host !== "" && !live) {
+        ctx.addIssue({ code: "custom", path: ["VTU_PROVIDER_BASE_URL"], message: "production requires the live supplier API" });
       }
     }
 

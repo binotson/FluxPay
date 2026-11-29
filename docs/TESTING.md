@@ -122,3 +122,29 @@ It is a **single connection**, though, so it can't prove behaviour under concurr
   - kobo-string request and redirect to checkout;
   - client-side validation and server error display.
 - **Not yet verified against real Paystack:** this needs `sk_test_…`/`pk_test_…` keys and a reachable webhook URL.
+
+## Phase 7 coverage (Paybeta: **simulated** HTTP, no real Paybeta calls)
+
+- **Adapter** (34 tests; responses shaped after Paybeta's documented examples):
+  - money conversion (naira to kobo, whole-naira requests, decimals in responses);
+  - phone formatting;
+  - live/test detection;
+  - `P-API-KEY` auth;
+  - the exact request body for each of the 4 purchase types;
+  - malformed purchases never sent;
+  - outcome mapping: successful, pending, failed (including supplier balance and validation), and UNKNOWN for 5xx, 429, HTML, unreadable, unknown status, success on non-2xx, reference mismatch, network or timeout;
+  - query codes 00/01/02/99, and UNKNOWN without a code;
+  - catalogue for every category, including the bundle-list GET→POST fallback, unknown providers, DisCos without a slug, and a failed category reported as incomplete;
+  - validation, including `minimuVendAmount`;
+  - webhook HMAC-SHA256 over `data.reference`: valid, uppercase, missing, malformed, wrong key, other reference, bad JSON, separate secret;
+  - tokens and vouchers never stored.
+- **Sync and webhooks** (10 tests, PGlite, simulated supplier):
+  - creates the supplier, networks, billers and supplier products;
+  - idempotent, and reports cost changes;
+  - staff edits preserved;
+  - dropped products made unavailable only in completely fetched categories;
+  - a supplier outage writes nothing;
+  - end to end: synced product → admin pricing and activation → public catalogue, with no supplier data leaked;
+  - webhook stored once without tokens; a status change is stored separately; forged or unsigned → 401, nothing stored; unconfigured → 503.
+- **Environment:** the live supplier URL is refused outside production, and production requires it.
+- **Not yet verified against Paybeta itself:** this needs a sandbox key. Run `npm run vtu:sandbox-check`.

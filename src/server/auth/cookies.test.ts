@@ -26,7 +26,7 @@ describe("session cookies", () => {
       PAYSTACK_SECRET_KEY: "sk_live_x",
       PAYSTACK_PUBLIC_KEY: "pk_live_x",
       VTU_PROVIDER_API_KEY: "k",
-      VTU_PROVIDER_BASE_URL: "https://vtu.example",
+      VTU_PROVIDER_BASE_URL: "https://api.paybeta.ng",
       FIELD_ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
     });
     resetEnvCacheForTests();
