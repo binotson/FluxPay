@@ -24,6 +24,8 @@ function createPool(): Pool {
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     max: env.DATABASE_POOL_MAX,
+    // Keep a few connections open even when idle: opening one costs seconds.
+    min: Math.min(WARM_CONNECTIONS, env.DATABASE_POOL_MAX),
     // New connections to managed Postgres can be slow (TLS + auth round trips,
     // compute wake-up: measured 4.5–8 s from a distant region), so keep warm
     // connections for a while and allow a slow handshake.
@@ -40,6 +42,29 @@ function createPool(): Pool {
     logger.error("postgres pool error", { err: { name: err.name, message: err.message } });
   });
   return pool;
+}
+
+/** Connections opened at startup; a page's parallel queries use about this many. */
+const WARM_CONNECTIONS = 4;
+
+/**
+ * Open the warm connections in parallel so the first requests don't each pay
+ * the slow handshake. Best effort: failures are logged, never thrown.
+ */
+export async function warmPool(): Promise<void> {
+  const pool = getPool();
+  const n = Math.min(WARM_CONNECTIONS, getEnv().DATABASE_POOL_MAX);
+  const started = Date.now();
+  const clients = await Promise.allSettled(Array.from({ length: n }, () => pool.connect()));
+  let opened = 0;
+  for (const c of clients) {
+    if (c.status === "fulfilled") {
+      opened += 1;
+      c.value.release();
+    }
+  }
+  if (opened < n) logger.warn("database pool warm-up incomplete", { opened, wanted: n });
+  else logger.info("database pool warm", { connections: opened, ms: Date.now() - started });
 }
 
 export function getPool(): Pool {

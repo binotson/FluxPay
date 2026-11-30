@@ -1,12 +1,19 @@
 import "server-only";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Deps } from "@/server/container";
+import { userPreferences, userSessions, users } from "@/server/db/schema";
 import { ApiError } from "@/server/http/response";
 import { logger } from "@/server/observability/logger";
-import { findOrCreateUser, findUserByFirebaseUid, type UserRow } from "@/server/services/users/user-service";
+import {
+  findOrCreateUser,
+  toProfileDto,
+  type ProfileDto,
+  type UserRow,
+} from "@/server/services/users/user-service";
 import { readCookie, sessionCookieName } from "./cookies";
 import { IdentityError, type VerifiedIdentity } from "./identity-provider";
 import type { UserRole } from "./rbac";
-import { findActiveSession, touchSession } from "./sessions";
+import { hashSessionToken, touchSession } from "./sessions";
 
 export interface AuthenticatedUser {
   id: string;
@@ -113,6 +120,26 @@ export async function authenticateSessionCookie(
   d: Deps,
   opts: { checkRevoked?: boolean } = {},
 ): Promise<AuthContext> {
+  return (await verifySessionCookieAndLoad(cookie, d, opts)).auth;
+}
+
+/**
+ * Same checks as authenticateSessionCookie, and also returns the profile, so
+ * a Server Component render needs one database round trip instead of four.
+ */
+export async function authenticateSessionCookieWithProfile(
+  cookie: string,
+  d: Deps,
+  opts: { checkRevoked?: boolean } = {},
+): Promise<{ auth: AuthContext; profile: ProfileDto }> {
+  return verifySessionCookieAndLoad(cookie, d, opts);
+}
+
+async function verifySessionCookieAndLoad(
+  cookie: string,
+  d: Deps,
+  opts: { checkRevoked?: boolean },
+): Promise<{ auth: AuthContext; profile: ProfileDto }> {
   let identity: VerifiedIdentity;
   try {
     identity = await d.identity.verifySessionCookie(cookie, { checkRevoked: opts.checkRevoked });
@@ -121,15 +148,39 @@ export async function authenticateSessionCookie(
   }
 
   const now = d.now();
-  const session = await findActiveSession(d.db, cookie, now);
-  if (!session) throw new ApiError(401, "UNAUTHENTICATED", "Please sign in again.");
+  // One query: the session must be live, issued to the user who owns this
+  // Firebase identity. Equivalent to looking up the session and the user
+  // separately and requiring user.id === session.userId.
+  const [row] = await d.db
+    .select({
+      sessionId: userSessions.id,
+      lastSeenAt: userSessions.lastSeenAt,
+      user: users,
+      prefs: userPreferences,
+    })
+    .from(userSessions)
+    .innerJoin(users, eq(users.id, userSessions.userId))
+    .leftJoin(userPreferences, eq(userPreferences.userId, users.id))
+    .where(
+      and(
+        eq(userSessions.sessionTokenHash, hashSessionToken(cookie)),
+        isNull(userSessions.revokedAt),
+        gt(userSessions.expiresAt, now),
+        eq(users.firebaseUid, identity.uid),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new ApiError(401, "UNAUTHENTICATED", "Please sign in again.");
 
-  const user = await findUserByFirebaseUid(d.db, identity.uid);
-  if (!user || user.id !== session.userId) {
-    throw new ApiError(401, "UNAUTHENTICATED", "Please sign in again.");
-  }
-  assertUsable(user);
-  await touchSession(d.db, session.id, session.lastSeenAt, now);
+  assertUsable(row.user);
+  // Last-seen is housekeeping (throttled to every 5 minutes); don't make the
+  // request wait for it, and never fail the request because of it.
+  touchSession(d.db, row.sessionId, row.lastSeenAt, now).catch((err: unknown) => {
+    logger.warn("could not update session last-seen", { error: err instanceof Error ? err.name : "unknown" });
+  });
 
-  return { user: toAuthUser(user), method: "session", sessionId: session.id, identity };
+  return {
+    auth: { user: toAuthUser(row.user), method: "session", sessionId: row.sessionId, identity },
+    profile: toProfileDto(row.user, row.prefs),
+  };
 }

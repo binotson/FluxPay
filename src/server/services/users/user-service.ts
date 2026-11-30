@@ -208,7 +208,11 @@ export async function getProfile(db: DbExecutor, userId: string): Promise<Profil
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) throw new ApiError(404, "NOT_FOUND", "Account not found.");
-  const { user, prefs } = row;
+  return toProfileDto(row.user, row.prefs);
+}
+
+/** Shape a user row (and its optional preferences row) as the public profile. */
+export function toProfileDto(user: UserRow, prefs: typeof userPreferences.$inferSelect | null): ProfileDto {
   return {
     id: user.id,
     email: user.email,

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cacheLife } from "next/cache";
+import type { CatalogueCategory } from "@/lib/catalogue/types";
 import { Suspense } from "react";
 import { PageContainer } from "@/components/app-shell/page-header";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
@@ -27,15 +29,28 @@ async function OverviewContent() {
   const d = deps();
   const [summary, categories] = await Promise.all([
     getDashboardSummary(d.db, profile.id),
-    listCategories(d.db, currentSupplierEnvironment()),
+    getAvailableServices(),
   ]);
   return (
     <DashboardView
       user={{ displayName: profile.displayName, emailVerified: profile.emailVerified }}
       summary={summary}
       funding={fundingAvailability(d.payments, profile, summary.wallet)}
-      availableServices={categories.filter((c) => c.productCount > 0).map((c) => c.code)}
+      availableServices={categories}
       assistantAvailable={d.llm.configured}
     />
   );
+}
+
+/**
+ * Service types with at least one product on sale. Loading this means reading
+ * the whole catalogue, so it is cached for about a minute (stale-while-
+ * revalidate). It only decides which service tiles show; buying re-reads
+ * the live catalogue and prices.
+ */
+async function getAvailableServices(): Promise<CatalogueCategory["code"][]> {
+  "use cache";
+  cacheLife("minutes");
+  const categories = await listCategories(deps().db, currentSupplierEnvironment());
+  return categories.filter((c) => c.productCount > 0).map((c) => c.code);
 }

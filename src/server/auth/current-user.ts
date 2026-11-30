@@ -1,11 +1,12 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { deps } from "@/server/container";
 import { ApiError } from "@/server/http/response";
-import { getProfile, type ProfileDto } from "@/server/services/users/user-service";
-import { authenticateSessionCookie } from "./authenticate";
+import type { ProfileDto } from "@/server/services/users/user-service";
+import { authenticateSessionCookieWithProfile } from "./authenticate";
 import { sessionCookieName } from "./cookies";
 
 type SessionResolution = { ok: true; profile: ProfileDto } | { ok: false; reason: "expired" | "suspended" };
@@ -15,10 +16,15 @@ type SessionResolution = { ok: true; profile: ProfileDto } | { ok: false; reason
  * the app shell and the page share one lookup.
  */
 const resolveSession = cache(async (cookie: string): Promise<SessionResolution> => {
+  // Verifying a session reads the clock (token expiry) and writes last-seen,
+  // so it must run per request. Without this, the session-aware App Shell
+  // prerender (cacheComponents + partialPrefetching) resolves cookies() and
+  // then trips over Date.now() inside the Firebase Admin SDK.
+  await connection();
   try {
     const d = deps();
-    const auth = await authenticateSessionCookie(cookie, d);
-    return { ok: true, profile: await getProfile(d.db, auth.user.id) };
+    const { profile } = await authenticateSessionCookieWithProfile(cookie, d);
+    return { ok: true, profile };
   } catch (err) {
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
       return { ok: false, reason: err.code === "ACCOUNT_SUSPENDED" ? "suspended" : "expired" };
