@@ -33,6 +33,10 @@ function createPool(): Pool {
     connectionTimeoutMillis: 30_000,
     // Managed Postgres (Neon) drops idle TCP connections; keepalive detects it early.
     keepAlive: true,
+    // Probe idle sockets after 10 s (the OS default is ~2 hours) so a link
+    // dropped by the network is noticed and evicted while idle, instead of
+    // failing the next query with "Connection terminated unexpectedly".
+    keepAliveInitialDelayMillis: 10_000,
     // Bound runaway statements; financial transactions must be short.
     statement_timeout: 15_000,
     idle_in_transaction_session_timeout: 20_000,
